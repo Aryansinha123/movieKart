@@ -7,11 +7,12 @@ import { useUserMovies } from "@/components/providers/UserProvider";
 
 export default function WatchlistButton({ movieId, className, children }) {
   const { watchlistIds } = useUserMovies() || {};
-  const [optimisticAdded, setOptimisticAdded] = useState(false);
+  const [optimisticState, setOptimisticState] = useState(null);
 
-  const isInWatchlist = optimisticAdded || Boolean(watchlistIds?.has(Number(movieId)));
+  const isInWatchlist =
+    optimisticState !== null ? optimisticState : Boolean(watchlistIds?.has(Number(movieId)));
 
-  async function addToWatchlist(e) {
+  async function toggleWatchlist(e) {
     e?.preventDefault?.();
     e?.stopPropagation?.();
 
@@ -21,13 +22,14 @@ export default function WatchlistButton({ movieId, className, children }) {
       return;
     }
 
-    setOptimisticAdded(true);
-    toast.success(isInWatchlist ? "Already in Watchlist" : "Added to Watchlist");
+    const nextState = !isInWatchlist;
+    setOptimisticState(nextState);
+    toast.success(nextState ? "Added to Watchlist" : "Removed from Watchlist");
     window.dispatchEvent(new Event("user-stats-update"));
 
     try {
       const res = await fetch("/api/watchlist", {
-        method: "POST",
+        method: nextState ? "POST" : "DELETE",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
@@ -37,11 +39,11 @@ export default function WatchlistButton({ movieId, className, children }) {
 
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
-        setOptimisticAdded(false);
-        toast.error(data?.message || "Failed to add to Watchlist");
+        setOptimisticState(null);
+        toast.error(data?.message || "Failed to update Watchlist");
       }
     } catch {
-      setOptimisticAdded(false);
+      setOptimisticState(null);
       toast.error("Network error while updating Watchlist");
     }
   }
@@ -49,7 +51,7 @@ export default function WatchlistButton({ movieId, className, children }) {
   return (
     <button
       type="button"
-      onClick={addToWatchlist}
+      onClick={toggleWatchlist}
       className={
         className ||
         `px-6 py-3 rounded-xl font-bold text-sm active:scale-95 transition-all flex items-center gap-2 border ${

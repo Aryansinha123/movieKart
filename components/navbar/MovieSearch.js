@@ -19,8 +19,52 @@ export default function MovieSearch() {
   const [users, setUsers] = useState([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [placeholder, setPlaceholder] = useState("Search movies...");
   const containerRef = useRef(null);
   const debounceRef = useRef(null);
+
+  // Typewriter animated placeholder
+  useEffect(() => {
+    if (query) return;
+    const phrases = [
+      "Search movies...",
+      "Search songs...",
+      "Search your fav actor...",
+      "Search friends...",
+      "Search TV shows...",
+    ];
+    let phraseIdx = 0;
+    let charIdx = 0;
+    let isDeleting = false;
+    let timeoutId;
+
+    const tick = () => {
+      const current = phrases[phraseIdx];
+      if (!isDeleting) {
+        charIdx++;
+        setPlaceholder(current.slice(0, charIdx));
+        if (charIdx === current.length) {
+          isDeleting = true;
+          timeoutId = setTimeout(tick, 1400);
+          return;
+        }
+        timeoutId = setTimeout(tick, 65);
+      } else {
+        charIdx--;
+        setPlaceholder(current.slice(0, charIdx));
+        if (charIdx === 0) {
+          isDeleting = false;
+          phraseIdx = (phraseIdx + 1) % phrases.length;
+          timeoutId = setTimeout(tick, 300);
+          return;
+        }
+        timeoutId = setTimeout(tick, 35);
+      }
+    };
+
+    timeoutId = setTimeout(tick, 400);
+    return () => clearTimeout(timeoutId);
+  }, [query]);
 
   // Close on outside click
   useEffect(() => {
@@ -146,7 +190,7 @@ export default function MovieSearch() {
               addSearch(query.trim());
             }
           }}
-          placeholder="Search movies..."
+          placeholder={placeholder}
           className="bg-transparent text-sm text-white placeholder-zinc-500 outline-none w-36 focus:w-48 transition-all duration-300"
         />
         {loading && (

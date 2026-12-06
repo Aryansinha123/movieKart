@@ -7,9 +7,10 @@ import { useUserMovies } from "@/components/providers/UserProvider";
 
 export default function FavoriteButton({ movieId, onSuccess, className, children }) {
   const { favoriteIds } = useUserMovies() || {};
-  const [optimisticFavorite, setOptimisticFavorite] = useState(false);
+  const [optimisticState, setOptimisticState] = useState(null);
 
-  const isFavorite = optimisticFavorite || Boolean(favoriteIds?.has(Number(movieId)));
+  const isFavorite =
+    optimisticState !== null ? optimisticState : Boolean(favoriteIds?.has(Number(movieId)));
 
   async function toggleFavorite(e) {
     e?.preventDefault?.();
@@ -21,14 +22,15 @@ export default function FavoriteButton({ movieId, onSuccess, className, children
       return;
     }
 
-    setOptimisticFavorite(true);
-    onSuccess?.();
-    toast.success(isFavorite ? "Already in Favorites ❤️" : "Added to Favorites ❤️");
+    const nextState = !isFavorite;
+    setOptimisticState(nextState);
+    if (nextState) onSuccess?.();
+    toast.success(nextState ? "Added to Favorites ❤️" : "Removed from Favorites");
     window.dispatchEvent(new Event("user-stats-update"));
 
     try {
       const res = await fetch("/api/favorites", {
-        method: "POST",
+        method: nextState ? "POST" : "DELETE",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
@@ -38,12 +40,12 @@ export default function FavoriteButton({ movieId, onSuccess, className, children
 
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
-        setOptimisticFavorite(false);
-        toast.error(data?.message || "Failed to add to favorites.");
+        setOptimisticState(null);
+        toast.error(data?.message || "Failed to update favorites.");
       }
     } catch (err) {
-      setOptimisticFavorite(false);
-      toast.error(err?.message || "Failed to add to favorites.");
+      setOptimisticState(null);
+      toast.error(err?.message || "Failed to update favorites.");
     }
   }
 

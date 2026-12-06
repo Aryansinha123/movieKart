@@ -7,11 +7,12 @@ import { useUserMovies } from "@/components/providers/UserProvider";
 
 export default function WatchedButton({ movieId, onSuccess, className, children }) {
   const { watchedIds } = useUserMovies() || {};
-  const [optimisticWatched, setOptimisticWatched] = useState(false);
+  const [optimisticState, setOptimisticState] = useState(null);
 
-  const isWatched = optimisticWatched || Boolean(watchedIds?.has(Number(movieId)));
+  const isWatched =
+    optimisticState !== null ? optimisticState : Boolean(watchedIds?.has(Number(movieId)));
 
-  async function markWatched(e) {
+  async function toggleWatched(e) {
     e?.preventDefault?.();
     e?.stopPropagation?.();
 
@@ -21,14 +22,15 @@ export default function WatchedButton({ movieId, onSuccess, className, children 
       return;
     }
 
-    setOptimisticWatched(true);
-    onSuccess?.();
-    toast.success(isWatched ? "Already marked as watched" : "Added to watched movies!");
+    const nextState = !isWatched;
+    setOptimisticState(nextState);
+    if (nextState) onSuccess?.();
+    toast.success(nextState ? "Added to watched movies!" : "Removed from watched movies");
     window.dispatchEvent(new Event("user-stats-update"));
 
     try {
       const res = await fetch("/api/watched", {
-        method: "POST",
+        method: nextState ? "POST" : "DELETE",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
@@ -38,19 +40,19 @@ export default function WatchedButton({ movieId, onSuccess, className, children 
 
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
-        setOptimisticWatched(false);
-        toast.error(data?.message || "Failed to mark as watched.");
+        setOptimisticState(null);
+        toast.error(data?.message || "Failed to update watched status.");
       }
     } catch (err) {
-      setOptimisticWatched(false);
-      toast.error(err?.message || "Failed to mark as watched.");
+      setOptimisticState(null);
+      toast.error(err?.message || "Failed to update watched status.");
     }
   }
 
   return (
     <button
       type="button"
-      onClick={markWatched}
+      onClick={toggleWatched}
       className={`${
         className ||
         "w-full mt-3 bg-emerald-600/90 hover:bg-emerald-600 active:scale-95 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
