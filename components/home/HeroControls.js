@@ -36,7 +36,10 @@ export default memo(function HeroControls({
               style={{
                 background: `linear-gradient(90deg, ${s.accent}, ${s.accentSecondary})`,
                 transform: i === current ? undefined : "scaleX(0)",
-                animation: i === current && isTimerActive ? `progress-bar ${slideDuration}ms linear forwards` : "none",
+                animationName: i === current && isTimerActive ? "progress-bar" : "none",
+                animationDuration: `${slideDuration}ms`,
+                animationTimingFunction: "linear",
+                animationFillMode: "forwards",
                 animationPlayState: isTimerActive ? "running" : "paused",
               }}
             />

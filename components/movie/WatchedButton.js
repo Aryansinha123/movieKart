@@ -1,11 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { toast } from "react-hot-toast";
 
 export default function WatchedButton({ movieId, onSuccess, className, children }) {
-  const [isSaving, setIsSaving] = useState(false);
-
   async function markWatched(e) {
     e?.preventDefault?.();
     e?.stopPropagation?.();
@@ -16,8 +13,12 @@ export default function WatchedButton({ movieId, onSuccess, className, children 
       return;
     }
 
+    // Optimistic UI feedback
+    onSuccess?.();
+    toast.success("Added to watched movies!");
+    window.dispatchEvent(new Event("user-stats-update"));
+
     try {
-      setIsSaving(true);
       const res = await fetch("/api/watched", {
         method: "POST",
         headers: {
@@ -29,16 +30,10 @@ export default function WatchedButton({ movieId, onSuccess, className, children 
 
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
-        throw new Error(data?.message || "Failed to mark as watched.");
+        toast.error(data?.message || "Failed to mark as watched.");
       }
-
-      onSuccess?.();
-      toast.success("Added to watched movies!");
-      window.dispatchEvent(new Event("user-stats-update"));
     } catch (err) {
       toast.error(err?.message || "Failed to mark as watched.");
-    } finally {
-      setIsSaving(false);
     }
   }
 
@@ -46,11 +41,9 @@ export default function WatchedButton({ movieId, onSuccess, className, children 
     <button
       type="button"
       onClick={markWatched}
-      disabled={isSaving}
-      className={className || "w-full mt-3 bg-emerald-600/90 hover:bg-emerald-600 disabled:opacity-60 disabled:cursor-not-allowed px-4 py-2 rounded-lg text-sm font-semibold transition-colors"}
+      className={className || "w-full mt-3 bg-emerald-600/90 hover:bg-emerald-600 active:scale-95 px-4 py-2 rounded-lg text-sm font-semibold transition-all"}
     >
-      {isSaving ? "Saving..." : (children || "Watched")}
+      {children || "Watched"}
     </button>
   );
 }
-

@@ -126,7 +126,7 @@ export default function MovieSearch() {
 
       {/* Dropdown Overlay */}
       {open && (
-        <div className="absolute top-full right-0 md:left-0 mt-2 w-screen max-w-[320px] sm:max-w-[400px] bg-zinc-950/95 border border-zinc-850 rounded-2xl shadow-2xl shadow-black/90 backdrop-blur-xl overflow-hidden z-[100] p-4 space-y-4">
+        <div className="fixed inset-x-4 top-16 sm:inset-x-auto sm:absolute sm:top-full sm:right-0 md:left-0 sm:mt-2 w-auto sm:w-screen sm:max-w-[400px] bg-zinc-950/95 border border-zinc-850 rounded-2xl shadow-2xl shadow-black/90 backdrop-blur-xl overflow-hidden z-[100] p-4 space-y-4">
           
           {/* Case 1: Empty Search Input (or < 2 characters typed) -> Show Recent & Popular Searches */}
           {!showSuggestions && (

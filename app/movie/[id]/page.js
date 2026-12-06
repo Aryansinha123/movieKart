@@ -21,6 +21,8 @@ import ScrollToCastButton from "@/components/movie/ScrollToCastButton";
 import { SITE_URL, SITE_NAME } from "@/lib/seo.config";
 import JsonLd from "@/components/JsonLd";
 import GallerySection from "@/components/movie/GallerySection";
+import MusicSection from "@/components/movie/MusicSection";
+import { getMovieSoundtrackData } from "@/lib/music";
 
 // ISR: Revalidate pages every hour
 export const revalidate = 3600;
@@ -300,6 +302,13 @@ export default async function MoviePage({ params }) {
   const credits = await getCredits(movie.id);
   const watchProvidersRes = await getWatchProviders(movie.id);
   const videosRes = await getVideos(movie.id);
+  const soundtrackData = await getMovieSoundtrackData({
+    movieId: movie.id,
+    movieTitle: movie.title,
+    mediaType: movie.media_type,
+    releaseDate: movie.release_date,
+    credits,
+  });
 
   const youtubeVideos = Array.isArray(videosRes?.results)
     ? videosRes.results
@@ -405,6 +414,30 @@ export default async function MoviePage({ params }) {
     <main className="min-h-screen bg-black text-white pb-10">
       <JsonLd data={mainSchema} />
       <JsonLd data={breadcrumbSchema} />
+      {soundtrackData?.albums?.[0] && (
+        <JsonLd
+          data={{
+            "@context": "https://schema.org",
+            "@type": "MusicAlbum",
+            "name": soundtrackData.albums[0].title,
+            ...(soundtrackData.albums[0].composers?.length > 0 && {
+              "byArtist": soundtrackData.albums[0].composers.map((c) => ({
+                "@type": "Person",
+                "name": c.name,
+              })),
+            }),
+            "numTracks": soundtrackData.albums[0].totalTracks,
+            ...(soundtrackData.albums[0].tracks?.length > 0 && {
+              "track": soundtrackData.albums[0].tracks.map((track, i) => ({
+                "@type": "MusicRecording",
+                "position": track.trackNumber || i + 1,
+                "name": track.title,
+                "duration": `PT${Math.floor((track.durationMs || 0) / 1000)}S`,
+              })),
+            }),
+          }}
+        />
+      )}
 
       {/* <Breadcrumbs items={breadcrumbsList} /> */}
 
@@ -653,6 +686,9 @@ export default async function MoviePage({ params }) {
         </section>
       ) : null}
 
+      {/* Music Albums & Soundtrack Section */}
+      {soundtrackData && <MusicSection soundtrackData={soundtrackData} />}
+
       {/* Seasons list (TV Shows only) */}
       {movie.media_type === "tv" && movie.seasons?.length > 0 && (
         <section className="max-w-6xl mx-auto px-6 md:px-10 pt-10">
@@ -666,6 +702,10 @@ export default async function MoviePage({ params }) {
         <GallerySection backdrops={movie.images.backdrops} movieTitle={movie.title} />
       )}
 
+      {/* Recommendations & Reviews */}
+      <Recommendations movieId={movie.id} />
+      <ReviewsSection movieId={movie.id} />
+
       {/* Crawl depth footer panel for internal links */}
       <section className="max-w-6xl mx-auto px-6 md:px-10 pt-10 mt-10 border-t border-zinc-900">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500 mb-4">Discover More</h2>
@@ -677,10 +717,6 @@ export default async function MoviePage({ params }) {
           <Link href="/" className="hover:text-red-500 transition-colors">Latest Releases</Link>
         </div>
       </section>
-
-      {/* Recommendations & Reviews */}
-      <Recommendations movieId={movie.id} />
-      <ReviewsSection movieId={movie.id} />
     </main>
   );
 }

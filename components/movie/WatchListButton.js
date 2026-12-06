@@ -12,31 +12,34 @@ export default function WatchlistButton({ movieId, className, children }) {
       return;
     }
 
-    const res = await fetch("/api/watchlist", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        movieId,
-      }),
-    });
+    // Optimistic UI feedback
+    toast.success("Added to Watchlist");
+    window.dispatchEvent(new Event("user-stats-update"));
 
-    const data = await res.json();
+    try {
+      const res = await fetch("/api/watchlist", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ movieId }),
+      });
 
-    if (data.success) {
-      toast.success("Added to Watchlist");
-      window.dispatchEvent(new Event("user-stats-update"));
-    } else {
-      toast.error(data.message);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        toast.error(data?.message || "Failed to add to Watchlist");
+      }
+    } catch {
+      toast.error("Network error while updating Watchlist");
     }
   }
 
   return (
     <button
+      type="button"
       onClick={addToWatchlist}
-      className={className || "bg-red-500 px-6 py-3 rounded-lg font-semibold hover:bg-red-600"}
+      className={className || "bg-red-500 px-6 py-3 rounded-lg font-semibold hover:bg-red-600 active:scale-95 transition-all"}
     >
       {children || "+ Watchlist"}
     </button>
