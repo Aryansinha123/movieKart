@@ -45,48 +45,54 @@ export default function MovieSearch() {
       return;
     }
 
+    const controller = new AbortController();
+    const { signal } = controller;
+
     debounceRef.current = setTimeout(async () => {
       setLoading(true);
-      try {
-        const q = encodeURIComponent(query.trim());
-        const [movieRes, colRes, songRes, userRes] = await Promise.allSettled([
-          fetch(`/api/movies/search?query=${q}`).then((r) => r.json()),
-          fetch(`/api/curated-collections?search=${q}`).then((r) => r.json()),
-          fetch(`/api/search/songs?query=${q}`).then((r) => r.json()),
-          fetch(`/api/users/search?query=${q}`).then((r) => r.json()),
-        ]);
+      const q = encodeURIComponent(query.trim());
 
-        if (movieRes.status === "fulfilled" && Array.isArray(movieRes.value)) {
-          setResults(movieRes.value.slice(0, 5));
-        } else {
-          setResults([]);
-        }
+      // Fire all 4 searches in parallel and update UI independently as each resolves
+      fetch(`/api/movies/search?query=${q}`, { signal })
+        .then((r) => r.json())
+        .then((data) => {
+          setResults(Array.isArray(data) ? data.slice(0, 5) : []);
+        })
+        .catch((err) => {
+          if (err.name !== "AbortError") setResults([]);
+        })
+        .finally(() => setLoading(false));
 
-        if (colRes.status === "fulfilled" && Array.isArray(colRes.value?.collections)) {
-          setCollections(colRes.value.collections.slice(0, 3));
-        } else {
-          setCollections([]);
-        }
+      fetch(`/api/curated-collections?search=${q}`, { signal })
+        .then((r) => r.json())
+        .then((data) => {
+          setCollections(Array.isArray(data?.collections) ? data.collections.slice(0, 3) : []);
+        })
+        .catch((err) => {
+          if (err.name !== "AbortError") setCollections([]);
+        });
 
-        if (songRes.status === "fulfilled" && Array.isArray(songRes.value?.songs)) {
-          setSongs(songRes.value.songs.slice(0, 4));
-        } else {
-          setSongs([]);
-        }
+      fetch(`/api/search/songs?query=${q}`, { signal })
+        .then((r) => r.json())
+        .then((data) => {
+          setSongs(Array.isArray(data?.songs) ? data.songs.slice(0, 4) : []);
+        })
+        .catch((err) => {
+          if (err.name !== "AbortError") setSongs([]);
+        });
 
-        if (userRes.status === "fulfilled" && Array.isArray(userRes.value?.users)) {
-          setUsers(userRes.value.users.slice(0, 3));
-        } else {
-          setUsers([]);
-        }
-      } catch (err) {
-        console.error("Movie search failed", err);
-      } finally {
-        setLoading(false);
-      }
-    }, 300);
+      fetch(`/api/users/search?query=${q}`, { signal })
+        .then((r) => r.json())
+        .then((data) => {
+          setUsers(Array.isArray(data?.users) ? data.users.slice(0, 3) : []);
+        })
+        .catch((err) => {
+          if (err.name !== "AbortError") setUsers([]);
+        });
+    }, 150);
 
     return () => {
+      controller.abort();
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
   }, [query]);
@@ -130,7 +136,10 @@ export default function MovieSearch() {
         <input
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setOpen(true);
+          }}
           onFocus={() => setOpen(true)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && query.trim()) {

@@ -10,7 +10,9 @@ import { getImagePath } from "@/utils/imagePath";
 export default function PersonFilmography({ initialDirected, initialActing }) {
   const [query, setQuery] = useState("");
   const [mediaType, setMediaType] = useState("all"); // "all" | "movie" | "tv"
-  const [sortBy, setSortBy] = useState("release"); // "release" | "popularity" | "rating" | "title"
+  const [sortBy, setSortBy] = useState("popularity"); // "release" | "popularity" | "rating" | "title"
+  const [directedLimit, setDirectedLimit] = useState(10);
+  const [actingLimit, setActingLimit] = useState(10);
 
   // Process list helper
   const processList = (list) => {
@@ -140,7 +142,7 @@ export default function PersonFilmography({ initialDirected, initialActing }) {
                 Directed Movies <span className="text-zinc-500 text-sm font-normal">({directedMovies.length})</span>
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-                {directedMovies.map((m) => (
+                {directedMovies.slice(0, directedLimit).map((m) => (
                   <PersonMovieCard 
                     key={m.id}
                     movie={{
@@ -151,6 +153,17 @@ export default function PersonFilmography({ initialDirected, initialActing }) {
                   />
                 ))}
               </div>
+              {directedMovies.length > directedLimit && (
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setDirectedLimit((prev) => prev + 10)}
+                    className="px-6 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-cyan-500/30 text-sm font-semibold text-cyan-300 transition-all active:scale-95"
+                  >
+                    Show 10 More ({directedMovies.length - directedLimit} remaining)
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -161,7 +174,7 @@ export default function PersonFilmography({ initialDirected, initialActing }) {
                 Acting Filmography <span className="text-zinc-500 text-sm font-normal">({actingMovies.length})</span>
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-                {actingMovies.map((m) => (
+                {actingMovies.slice(0, actingLimit).map((m) => (
                   <PersonMovieCard 
                     key={m.id}
                     movie={{
@@ -172,6 +185,17 @@ export default function PersonFilmography({ initialDirected, initialActing }) {
                   />
                 ))}
               </div>
+              {actingMovies.length > actingLimit && (
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActingLimit((prev) => prev + 10)}
+                    className="px-6 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-cyan-500/30 text-sm font-semibold text-cyan-300 transition-all active:scale-95"
+                  >
+                    Show 10 More ({actingMovies.length - actingLimit} remaining)
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

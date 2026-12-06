@@ -65,11 +65,43 @@ export default function SearchBar() {
       }
     }
 
-    const timeout = setTimeout(() => {
-      searchMovies();
-    }, 400);
+    const controller = new AbortController();
+    const { signal } = controller;
 
-    return () => clearTimeout(timeout);
+    const timeout = setTimeout(() => {
+      if (query.trim().length < 2) {
+        setMovies([]);
+        setCollections([]);
+        return;
+      }
+
+      setLoading(true);
+      const q = encodeURIComponent(query.trim());
+
+      fetch(`/api/movies/search?query=${q}`, { signal })
+        .then((r) => r.json())
+        .then((data) => {
+          if (Array.isArray(data)) setMovies(data);
+        })
+        .catch((err) => {
+          if (err.name !== "AbortError") console.error("Search failed", err);
+        })
+        .finally(() => setLoading(false));
+
+      fetch(`/api/curated-collections?search=${q}`, { signal })
+        .then((r) => r.json())
+        .then((colData) => {
+          setCollections(Array.isArray(colData?.collections) ? colData.collections.slice(0, 3) : []);
+        })
+        .catch((err) => {
+          if (err.name !== "AbortError") setCollections([]);
+        });
+    }, 150);
+
+    return () => {
+      controller.abort();
+      clearTimeout(timeout);
+    };
   }, [query]);
 
   const seenIds = new Set();
@@ -122,7 +154,10 @@ export default function SearchBar() {
           type="text"
           placeholder="Search movies, shows, actors, or character names..."
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setFocused(true);
+          }}
           onFocus={() => setFocused(true)}
           onKeyDown={handleKeyDown}
           className="w-full pl-12 pr-12 py-4 rounded-xl bg-zinc-900/80 border border-zinc-800 text-white outline-none focus:border-cyan-500/50 focus:ring-4 focus:ring-cyan-500/10 transition-all shadow-lg backdrop-blur-sm"
