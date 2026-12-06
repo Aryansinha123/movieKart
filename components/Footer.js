@@ -15,7 +15,7 @@ export default function Footer() {
   }
 
   return (
-    <footer className="mt-auto border-t border-zinc-900 bg-black py-10 px-6">
+    <footer className="mt-auto border-t border-indigo-500/20 bg-gradient-to-r from-[#09090f] via-[#111328] to-[#09090f] py-10 px-6">
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
         <div className="flex flex-col items-center md:items-start">
           <Link href="/" className="text-xl font-black text-red-500 tracking-tighter">

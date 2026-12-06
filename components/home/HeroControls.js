@@ -32,7 +32,7 @@ export default memo(function HeroControls({
           >
             <span className="absolute inset-0 bg-white/20 rounded-full" />
             <span
-              className="absolute inset-y-0 left-0 right-0 rounded-full origin-left animate-progress-layer"
+              className="absolute inset-y-0 left-0 right-0 rounded-full origin-left"
               style={{
                 background: `linear-gradient(90deg, ${s.accent}, ${s.accentSecondary})`,
                 transform: i === current ? undefined : "scaleX(0)",

@@ -411,7 +411,7 @@ export default async function MoviePage({ params }) {
   };
 
   return (
-    <main className="min-h-screen bg-black text-white pb-10">
+    <main className="min-h-screen bg-gradient-to-b from-[#0b0d17] via-[#090a10] to-[#0d0a14] text-white pb-10">
       <JsonLd data={mainSchema} />
       <JsonLd data={breadcrumbSchema} />
       {soundtrackData?.albums?.[0] && (
@@ -454,8 +454,8 @@ export default async function MoviePage({ params }) {
         ) : (
           <div className="absolute inset-0 bg-gradient-to-b from-zinc-900 to-black" />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/85 to-transparent z-10" />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-transparent z-10" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0b0d17] via-[#0b0d17]/80 to-transparent z-10" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0b0d17]/60 via-transparent to-transparent z-10" />
       </div>
 
       {/* Movie Details Wrapper */}
@@ -556,14 +556,23 @@ export default async function MoviePage({ params }) {
 
             {/* Genres Tag List */}
             <div className="flex flex-wrap justify-center md:justify-start gap-2 mt-6">
-              {movie.genres?.map((genre) => (
-                <span
-                  key={genre.id}
-                  className="bg-zinc-800/80 backdrop-blur-md px-3 py-1 md:px-4 md:py-1.5 rounded-full text-xs md:text-sm font-medium border border-zinc-700/50"
-                >
-                  {genre.name}
-                </span>
-              ))}
+              {movie.genres?.map((genre, idx) => {
+                const pillColors = [
+                  "bg-cyan-500/10 text-cyan-300 border-cyan-500/30",
+                  "bg-purple-500/10 text-purple-300 border-purple-500/30",
+                  "bg-rose-500/10 text-rose-300 border-rose-500/30",
+                  "bg-amber-500/10 text-amber-300 border-amber-500/30",
+                  "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
+                ];
+                return (
+                  <span
+                    key={genre.id}
+                    className={`backdrop-blur-md px-3 py-1 md:px-4 md:py-1.5 rounded-full text-xs md:text-sm font-medium border ${pillColors[idx % pillColors.length]}`}
+                  >
+                    {genre.name}
+                  </span>
+                );
+              })}
             </div>
 
             {movie.production_companies?.length > 0 && (
@@ -621,6 +630,15 @@ export default async function MoviePage({ params }) {
                   <ArrowDown size={14} className="animate-bounce" />
                   Scroll to Cast
                 </a>
+                {soundtrackData?.albums?.length > 0 && (
+                  <a
+                    href="#soundtrack"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-950/70 hover:bg-indigo-900/80 active:scale-95 transition-all text-xs font-bold text-indigo-200 border border-indigo-500/30 shadow-lg shadow-black/20 self-start sm:self-auto"
+                  >
+                    <ArrowDown size={14} className="animate-bounce" />
+                    Scroll to Music
+                  </a>
+                )}
                 <ScrollToCastButton />
               </>
             )}

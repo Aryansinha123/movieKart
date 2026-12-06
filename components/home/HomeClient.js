@@ -789,7 +789,7 @@ export default function HomeClient() {
 
   if (!mounted) {
     return (
-      <main className="min-h-screen bg-black text-white">
+      <main className="min-h-screen bg-gradient-to-b from-[#0d1025] via-[#0a0b14] to-[#120a1a] text-white">
         <div className="h-[80vh] flex flex-col justify-center items-center text-center px-6 opacity-0">
           Loading...
         </div>
@@ -799,7 +799,7 @@ export default function HomeClient() {
 
   if (!isAuthenticated) {
     return (
-      <main className="min-h-screen bg-black text-white">
+      <main className="min-h-screen bg-gradient-to-b from-[#0d1025] via-[#0a0b14] to-[#120a1a] text-white">
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5 }}>
           <HeroCarousel />
           <div className="max-w-[1600px] w-full mx-auto px-6">
@@ -814,10 +814,10 @@ export default function HomeClient() {
   }
 
   return (
-    <main className="min-h-screen bg-black text-white">
+    <main className="min-h-screen bg-gradient-to-b from-[#0d1025] via-[#0a0b14] to-[#120a1a] text-white">
       <HeroCarousel />
 
-      <div className="relative border-b border-zinc-800/50 bg-black/80 backdrop-blur-md sticky top-0 z-40">
+      <div className="relative border-b border-indigo-500/20 bg-gradient-to-r from-indigo-950/60 via-[#0b0d1a]/80 to-purple-950/50 backdrop-blur-md sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-6 py-4">
           <div className="w-full overflow-x-auto no-scrollbar">
             <div className="flex justify-start sm:justify-center gap-3 pb-1 min-w-max">

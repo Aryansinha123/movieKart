@@ -216,8 +216,8 @@ export default function Navbar() {
   return (
     <nav className={`sticky top-0 left-0 right-0 z-50 flex items-center justify-between px-8 py-4 transition-all duration-300 ${
       isScrolled 
-        ? "bg-zinc-900 backdrop-blur-md border-b border-zinc-800 shadow-lg" 
-        : "bg-black/60 backdrop-blur-sm border-transparent"
+        ? "bg-gradient-to-r from-zinc-950/95 via-indigo-950/80 to-zinc-950/95 backdrop-blur-xl border-b border-indigo-500/25 shadow-lg shadow-indigo-950/20" 
+        : "bg-gradient-to-r from-black/70 via-indigo-950/40 to-black/70 backdrop-blur-md border-b border-white/10"
     }`}>
       <Link href="/" className="flex items-center">
         {/* Desktop: Show text name */}

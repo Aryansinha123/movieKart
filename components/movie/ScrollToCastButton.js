@@ -5,11 +5,13 @@ import { ArrowDown } from "lucide-react";
 
 export default function ScrollToCastButton() {
   const [isVisible, setIsVisible] = useState(false);
+  const [hasMusic, setHasMusic] = useState(false);
 
   useEffect(() => {
     const handleScroll = () => {
       const castEl = document.getElementById("cast");
       const videosSection = document.getElementById("videos-section");
+      setHasMusic(Boolean(document.getElementById("soundtrack")));
       
       if (!castEl || !videosSection) {
         setIsVisible(false);
@@ -43,12 +45,23 @@ export default function ScrollToCastButton() {
   if (!isVisible) return null;
 
   return (
-    <a
-      href="#cast"
-      className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 inline-flex items-center gap-2.5 px-6 py-3.5 rounded-full bg-zinc-900/95 hover:bg-zinc-800 backdrop-blur-md text-sm font-bold text-white border border-zinc-700/80 shadow-2xl hover:scale-105 active:scale-95 transition-all duration-300 group"
-    >
-      <ArrowDown size={16} className="text-red-500 animate-bounce group-hover:text-white transition-colors" />
-      <span>Scroll to Cast</span>
-    </a>
+    <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3">
+      <a
+        href="#cast"
+        className="inline-flex items-center gap-2.5 px-5 py-3 rounded-full bg-zinc-900/95 hover:bg-zinc-800 backdrop-blur-md text-xs sm:text-sm font-bold text-white border border-zinc-700/80 shadow-2xl hover:scale-105 active:scale-95 transition-all duration-300 group whitespace-nowrap"
+      >
+        <ArrowDown size={16} className="text-red-500 animate-bounce group-hover:text-white transition-colors" />
+        <span>Scroll to Cast</span>
+      </a>
+      {hasMusic && (
+        <a
+          href="#soundtrack"
+          className="inline-flex items-center gap-2.5 px-5 py-3 rounded-full bg-indigo-950/95 hover:bg-indigo-900 backdrop-blur-md text-xs sm:text-sm font-bold text-indigo-100 border border-indigo-500/40 shadow-2xl hover:scale-105 active:scale-95 transition-all duration-300 group whitespace-nowrap"
+        >
+          <ArrowDown size={16} className="text-indigo-400 animate-bounce group-hover:text-white transition-colors" />
+          <span>Scroll to Music</span>
+        </a>
+      )}
+    </div>
   );
 }

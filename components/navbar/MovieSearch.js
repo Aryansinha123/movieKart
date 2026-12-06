@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Film, User, Clock, Library } from "lucide-react";
+import { Search, Film, User, Clock, Library, Music } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { getMovieUrl, getPersonUrl } from "@/utils/slugify";
@@ -15,6 +15,8 @@ export default function MovieSearch() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [collections, setCollections] = useState([]);
+  const [songs, setSongs] = useState([]);
+  const [users, setUsers] = useState([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const containerRef = useRef(null);
@@ -38,25 +40,44 @@ export default function MovieSearch() {
     if (query.trim().length < 2) {
       setResults([]);
       setCollections([]);
+      setSongs([]);
+      setUsers([]);
       return;
     }
 
     debounceRef.current = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/movies/search?query=${encodeURIComponent(query.trim())}`);
-        const data = await res.json();
-        if (Array.isArray(data)) {
-          setResults(data.slice(0, 5)); // Limit to 5 results
+        const q = encodeURIComponent(query.trim());
+        const [movieRes, colRes, songRes, userRes] = await Promise.allSettled([
+          fetch(`/api/movies/search?query=${q}`).then((r) => r.json()),
+          fetch(`/api/curated-collections?search=${q}`).then((r) => r.json()),
+          fetch(`/api/search/songs?query=${q}`).then((r) => r.json()),
+          fetch(`/api/users/search?query=${q}`).then((r) => r.json()),
+        ]);
+
+        if (movieRes.status === "fulfilled" && Array.isArray(movieRes.value)) {
+          setResults(movieRes.value.slice(0, 5));
+        } else {
+          setResults([]);
         }
 
-        // Fetch matching collections
-        const colRes = await fetch(`/api/curated-collections?search=${encodeURIComponent(query.trim())}`);
-        const colData = await colRes.json().catch(() => null);
-        if (colData && Array.isArray(colData.collections)) {
-          setCollections(colData.collections.slice(0, 3)); // Limit to 3 collections
+        if (colRes.status === "fulfilled" && Array.isArray(colRes.value?.collections)) {
+          setCollections(colRes.value.collections.slice(0, 3));
         } else {
           setCollections([]);
+        }
+
+        if (songRes.status === "fulfilled" && Array.isArray(songRes.value?.songs)) {
+          setSongs(songRes.value.songs.slice(0, 4));
+        } else {
+          setSongs([]);
+        }
+
+        if (userRes.status === "fulfilled" && Array.isArray(userRes.value?.users)) {
+          setUsers(userRes.value.users.slice(0, 3));
+        } else {
+          setUsers([]);
         }
       } catch (err) {
         console.error("Movie search failed", err);
@@ -100,7 +121,7 @@ export default function MovieSearch() {
     : [];
 
   const showSuggestions = query.trim().length >= 2;
-  const hasResults = results.length > 0 || collections.length > 0 || matchingRecents.length > 0;
+  const hasResults = results.length > 0 || collections.length > 0 || songs.length > 0 || users.length > 0 || matchingRecents.length > 0;
 
   return (
     <div ref={containerRef} className="relative">
@@ -195,6 +216,76 @@ export default function MovieSearch() {
                           </p>
                         </div>
                       </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Songs & Soundtracks Suggestions */}
+              {songs.length > 0 && (
+                <div className="space-y-2 border-t border-zinc-900 pt-3">
+                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Songs &amp; Soundtracks</h4>
+                  <div className="grid gap-1">
+                    {songs.map((song, idx) => (
+                      <Link
+                        key={`${song.movieId}-${song.trackTitle}-${idx}`}
+                        href={`${getMovieUrl(song.movieId, song.movieTitle)}#soundtrack`}
+                        onClick={() => {
+                          addSearch(query.trim() || song.trackTitle);
+                          setOpen(false);
+                          setQuery("");
+                        }}
+                        className="w-full flex items-center gap-3 px-2 py-1.5 hover:bg-zinc-900 rounded-xl transition-colors text-left"
+                      >
+                        <div className="w-8 h-8 rounded bg-indigo-950/60 border border-indigo-500/30 flex items-center justify-center shrink-0 overflow-hidden">
+                          {song.coverUrl ? (
+                            <Image
+                              src={song.coverUrl}
+                              alt={song.trackTitle}
+                              width={32}
+                              height={32}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Music size={14} className="text-indigo-400" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-white truncate">
+                            {song.trackTitle}
+                          </p>
+                          <p className="text-[10px] text-indigo-300 truncate">
+                            From {song.movieTitle} {song.artists ? `• ${song.artists}` : ""}
+                          </p>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Users Suggestions */}
+              {users.length > 0 && (
+                <div className="space-y-2 border-t border-zinc-900 pt-3">
+                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Users</h4>
+                  <div className="grid gap-1">
+                    {users.map((u) => (
+                      <Link
+                        key={u._id || u.username}
+                        href={`/profile/${u.username}`}
+                        onClick={() => {
+                          addSearch(query.trim() || u.username);
+                          setOpen(false);
+                          setQuery("");
+                        }}
+                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-zinc-900 transition-colors text-left text-sm text-zinc-300 hover:text-white"
+                      >
+                        <User size={13} className="text-cyan-400 shrink-0" />
+                        <span className="truncate font-medium">@{u.username}</span>
+                        {u.name && (
+                          <span className="text-[11px] text-zinc-500 truncate">{u.name}</span>
+                        )}
+                      </Link>
                     ))}
                   </div>
                 </div>
