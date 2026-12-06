@@ -62,13 +62,15 @@ export default function WatchedButton({ movieId, onSuccess, className, children 
           : ""
       }`}
     >
-      {isWatched ? (
+      {children ? (
+        children
+      ) : isWatched ? (
         <span className="inline-flex items-center gap-2">
           <Check size={18} strokeWidth={3} />
           Watched
         </span>
       ) : (
-        children || "Watched"
+        "Watched"
       )}
     </button>
   );

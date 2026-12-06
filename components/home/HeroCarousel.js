@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState, Profiler } from "react";
 import { useHeroSlides } from "@/components/providers/HeroSlidesProvider";
 import HeroSlide from "./HeroSlide";
 import HeroTrailer from "./HeroTrailer";
+import Link from "next/link";
+import { getMovieUrl } from "@/utils/slugify";
 import HeroControls from "./HeroControls";
 
 const BASE_AUTO_PLAY_MS = 12000;
@@ -314,6 +316,10 @@ export default function HeroCarousel() {
                 videoKey={s.trailerKey}
                 isCurrent={isCurrent}
                 isCarouselPlaying={isPlaying}
+                onError={() => {
+                  // Hide trailer / advance if geo-blocked or unavailable
+                  setCurrent((prev) => (prev + 1) % slides.length);
+                }}
                 isMuted={isMuted}
                 hasInteracted={hasInteracted}
                 onPlaying={handleVideoPlaying}
@@ -321,6 +327,17 @@ export default function HeroCarousel() {
             );
           })}
         </div>
+
+        {/* ── Top-left clickable Movie Title when trailer is playing ── z-30 */}
+        {slide?.title && isTrailerVisible && (
+          <Link
+            href={getMovieUrl(slide.id, slide.title)}
+            className="absolute top-6 left-6 z-30 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md border border-white/15 text-white font-bold text-sm sm:text-base shadow-xl transition-all hover:scale-105"
+          >
+            <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+            <span className="truncate max-w-[220px] sm:max-w-xs">{slide.title}</span>
+          </Link>
+        )}
 
         {/* ── LAYER 3: Controls & timeline ── z-30 */}
         <HeroControls

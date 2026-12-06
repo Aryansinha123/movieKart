@@ -62,13 +62,15 @@ export default function FavoriteButton({ movieId, onSuccess, className, children
           : ""
       }`}
     >
-      {isFavorite ? (
+      {children ? (
+        children
+      ) : isFavorite ? (
         <span className="inline-flex items-center gap-2">
           <Heart size={18} fill="currentColor" />
           Favorited
         </span>
       ) : (
-        children || "♥ Favorite"
+        "♥ Favorite"
       )}
     </button>
   );

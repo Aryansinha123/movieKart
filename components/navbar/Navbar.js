@@ -4,7 +4,7 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { LogIn, User, LogOut, ChevronDown, Bookmark, Eye, Sparkles, Menu, X, Settings, Heart, Bell, BellOff, Trash2 } from "lucide-react";
+import { LogIn, User, LogOut, ChevronDown, Bookmark, Eye, Sparkles, Menu, X, Settings, Heart, Bell, BellOff, Trash2, Film } from "lucide-react";
 import Image from "next/image";
 import UserSearch from "@/components/navbar/UserSearch";
 import MovieSearch from "@/components/navbar/MovieSearch";
@@ -219,10 +219,20 @@ export default function Navbar() {
         ? "bg-gradient-to-r from-zinc-950/95 via-indigo-950/80 to-zinc-950/95 backdrop-blur-xl border-b border-indigo-500/25 shadow-lg shadow-indigo-950/20" 
         : "bg-gradient-to-r from-black/70 via-indigo-950/40 to-black/70 backdrop-blur-md border-b border-white/10"
     }`}>
-      <Link href="/" className="flex items-center">
-        {/* Desktop: Show text name */}
-        <h1 className="hidden md:block text-2xl font-bold text-red-500 hover:text-red-400 transition-colors cursor-pointer">
-          MovieKart
+      <Link href="/" className="flex items-center gap-2.5 group">
+        {/* Desktop: Sleek Cinematic Brand Logo */}
+        <Image
+          src="/icon.png"
+          alt="MovieKart"
+          width={32}
+          height={32}
+          className="hidden md:block w-8 h-8 rounded-lg object-cover shadow-lg shadow-red-500/20 group-hover:scale-105 transition-transform"
+        />
+        <h1 className="hidden md:block text-2xl font-black tracking-tight cursor-pointer">
+          <span className="text-white">Movie</span>
+          <span className="bg-gradient-to-r from-red-500 via-rose-400 to-amber-400 bg-clip-text text-transparent">
+            Kart
+          </span>
         </h1>
         {/* Mobile: Show logo icon */}
         <Image

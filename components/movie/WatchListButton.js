@@ -61,18 +61,18 @@ export default function WatchlistButton({ movieId, className, children }) {
         }`
       }
     >
-      {isInWatchlist ? (
+      {children ? (
+        children
+      ) : isInWatchlist ? (
         <>
           <Check size={18} />
           In Watchlist
         </>
       ) : (
-        children || (
-          <>
-            <Bookmark size={18} />
-            + Watchlist
-          </>
-        )
+        <>
+          <Bookmark size={18} />
+          + Watchlist
+        </>
       )}
     </button>
   );

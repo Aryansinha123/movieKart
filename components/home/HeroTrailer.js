@@ -18,6 +18,7 @@ export default memo(function HeroTrailer({
   isMuted,
   hasInteracted,
   onPlaying,
+  onError,
 }) {
   const iframeRef = useRef(null);
   const [embedSrc, setEmbedSrc] = useState(null);
@@ -171,6 +172,12 @@ export default memo(function HeroTrailer({
         (data.event === "onStateChange" ? data.info : undefined);
 
       console.log(`[HeroTrailer] postMessage received: event=${data.event} playerState=${playerState}`);
+
+      // YouTube player error (e.g. 101/150 geo-restricted or embedding disabled, 100 not found)
+      if (data.event === "onError") {
+        onError?.(slideIdx);
+        return;
+      }
 
       // playerState 1 = PLAYING
       if (playerState === 1) {
