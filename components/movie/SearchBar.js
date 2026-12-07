@@ -217,8 +217,8 @@ export default function SearchBar() {
                 {visibleMovies.length > 0 && (
                   <div className="space-y-2">
                     <h4 className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Suggested Movies & Shows</h4>
-                    <div className="grid gap-2">
-                      {visibleMovies.slice(0, 5).map((m) => (
+                    <div className="grid gap-2 max-h-[290px] overflow-y-auto scrollbar-thin pr-1">
+                      {visibleMovies.map((m) => (
                         <button
                           key={m.id}
                           onClick={() => handleSelectMovie(m)}

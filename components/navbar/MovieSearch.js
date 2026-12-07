@@ -100,7 +100,7 @@ export default function MovieSearch() {
       fetch(`/api/movies/search?query=${q}`, { signal })
         .then((r) => r.json())
         .then((data) => {
-          setResults(Array.isArray(data) ? data.slice(0, 5) : []);
+          setResults(Array.isArray(data) ? data : []);
         })
         .catch((err) => {
           if (err.name !== "AbortError") setResults([]);
@@ -236,7 +236,7 @@ export default function MovieSearch() {
               {results.length > 0 && (
                 <div className="space-y-2">
                   <h4 className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Movies & Shows</h4>
-                  <div className="grid gap-1.5">
+                  <div className="grid gap-1.5 max-h-[290px] overflow-y-auto scrollbar-thin pr-1">
                     {results.map((m) => (
                       <button
                         key={m.id}
