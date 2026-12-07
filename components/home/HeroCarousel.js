@@ -329,7 +329,7 @@ export default function HeroCarousel() {
         </div>
 
         {/* ── Top-left clickable Movie Title when trailer is playing ── z-30 */}
-        {slide?.title && isTrailerVisible && (
+        {slide?.title && isPlaying && (
           <Link
             href={getMovieUrl(slide.id, slide.title)}
             className="absolute top-6 left-6 z-30 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md border border-white/15 text-white font-bold text-sm sm:text-base shadow-xl transition-all hover:scale-105"
