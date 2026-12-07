@@ -867,9 +867,7 @@ export default function HomeClient() {
               transition={{ duration: 0.3 }}
               className="space-y-12 mt-8"
             >
-              <div className="py-12 relative z-10">
-                <SearchBar />
-              </div>
+              <SearchBar />
               
               {loading ? (
                 <div className="flex flex-col items-center justify-center py-20">

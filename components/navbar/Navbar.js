@@ -4,7 +4,7 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { LogIn, User, LogOut, ChevronDown, Bookmark, Eye, Sparkles, Menu, X, Settings, Heart, Bell, BellOff, Trash2, Film } from "lucide-react";
+import { LogIn, User, Users, Library, LogOut, ChevronDown, Bookmark, Eye, Sparkles, Menu, X, Settings, Heart, Bell, BellOff, Trash2, Film } from "lucide-react";
 import Image from "next/image";
 import UserSearch from "@/components/navbar/UserSearch";
 import MovieSearch from "@/components/navbar/MovieSearch";
@@ -246,25 +246,20 @@ export default function Navbar() {
 
       {/* Desktop Navigation */}
       <div className="hidden lg:flex items-center gap-6">
-        <Link
-          href="/"
-          className="flex items-center gap-1.5 text-zinc-300 hover:text-white transition-colors group"
-        >
-          <Sparkles size={14} className="text-purple-400 group-hover:text-purple-300 transition-colors" />
-          <span className="font-medium">Home</span>
-        </Link>
         {isMounted && user && (
           <Link
             href="/feed"
-            className="text-zinc-300 hover:text-white transition-colors flex items-center gap-2"
+            className="text-zinc-300 hover:text-white transition-colors flex items-center gap-2 whitespace-nowrap"
           >
-            Feed
+            <Users size={16} className="text-cyan-400" />
+            Friend Activity
           </Link>
         )}
         <Link
           href="/collections"
-          className="text-zinc-300 hover:text-white transition-colors"
+          className="text-zinc-300 hover:text-white transition-colors flex items-center gap-2 whitespace-nowrap"
         >
+          <Library size={16} className="text-purple-400" />
           Collections
         </Link>
         {isMounted && user && (
@@ -549,7 +544,7 @@ export default function Navbar() {
               className="text-lg font-medium text-zinc-300 hover:text-white transition-colors flex items-center gap-3"
             >
               <User size={20} className="text-zinc-400" />
-              Feed
+              Friend Activity
             </Link>
           )}
           <Link

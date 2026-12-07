@@ -19,6 +19,7 @@ export default function SearchBar() {
   const [focused, setFocused] = useState(false);
   const [loading, setLoading] = useState(false);
   const containerRef = useRef(null);
+  const resultsRef = useRef(null);
 
   const { notInterestedIds } = useUserMovies() || { notInterestedIds: new Set() };
   const { recentSearches, addSearch } = useRecentSearches();
@@ -116,6 +117,9 @@ export default function SearchBar() {
     if (e.key === "Enter" && query.trim()) {
       addSearch(query.trim());
       setFocused(false);
+      setTimeout(() => {
+        resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 50);
     }
   };
 
@@ -145,8 +149,8 @@ export default function SearchBar() {
   const hasSuggestions = visibleMovies.length > 0 || collections.length > 0 || matchingRecents.length > 0;
 
   return (
-    <section className="py-4">
-      <div className="max-w-3xl mx-auto relative group" ref={containerRef}>
+    <section className="sticky top-20 z-40 py-3">
+      <div ref={containerRef} className="max-w-3xl mx-auto relative group">
         <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-zinc-500 group-focus-within:text-cyan-400 transition-colors">
           <Search size={20} />
         </div>
@@ -160,7 +164,7 @@ export default function SearchBar() {
           }}
           onFocus={() => setFocused(true)}
           onKeyDown={handleKeyDown}
-          className="w-full pl-12 pr-12 py-4 rounded-xl bg-zinc-900/80 border border-zinc-800 text-white outline-none focus:border-cyan-500/50 focus:ring-4 focus:ring-cyan-500/10 transition-all shadow-lg backdrop-blur-sm"
+          className="w-full pl-12 pr-12 py-4 rounded-2xl text-white outline-none transition-colors backdrop-blur-md bg-zinc-950/75 border border-indigo-400/25 shadow-xl shadow-indigo-950/30 focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-500/20"
         />
         {query && (
           <button
@@ -296,7 +300,10 @@ export default function SearchBar() {
 
       {/* Grid search results (only visible when not focused or when enter pressed) */}
       {!focused && visibleMovies.length > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6 mt-10">
+        <div
+          ref={resultsRef}
+          className="scroll-mt-24 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6 mt-6 p-6 rounded-2xl bg-[#0a0b14]/95 border border-zinc-800/60 shadow-2xl"
+        >
           {visibleMovies.map((movie, idx) => (
             <MovieCard
               key={`${movie.id}-${idx}`}
