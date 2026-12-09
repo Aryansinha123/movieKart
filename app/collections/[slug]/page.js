@@ -21,6 +21,7 @@ import WatchNowButton from "@/components/collection/WatchNowButton";
 import DraggableMovieList from "@/components/collection/DraggableMovieList";
 import CollectionEditModal from "@/components/collection/CollectionEditModal";
 import MovieCard from "@/components/movie/MovieCard";
+import { useUserMovies } from "@/components/providers/UserProvider";
 import { getBannerGradient } from "@/lib/collectionConstants";
 
 function getToken() {
@@ -37,6 +38,8 @@ export default function CollectionDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
   const [addMovieId, setAddMovieId] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all"); // "all" | "watched" | "watchlist" | "favorite"
+  const { watchedIds, watchlistIds, favoriteIds } = useUserMovies() || {};
 
   async function loadCollection() {
     const headers = {};
@@ -194,7 +197,7 @@ export default function CollectionDetailPage() {
         <div className="absolute inset-0 bg-gradient-to-r from-black via-black/80 to-black/30" />
         <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
 
-        <div className="relative h-full max-w-[1600px] mx-auto px-6 md:px-10 flex flex-col justify-end pb-10">
+        <div className="relative h-full max-w-[1600px] mx-auto px-4 sm:px-6 md:px-10 flex flex-col justify-end pb-10">
           <Link
             href="/collections"
             className="inline-flex items-center gap-1.5 text-zinc-400 hover:text-white text-sm mb-6 transition-colors w-fit"
@@ -304,7 +307,7 @@ export default function CollectionDetailPage() {
       </div>
 
       {collection.tags?.length > 0 && (
-        <div className="max-w-[1600px] mx-auto px-6 md:px-10 py-4 flex flex-wrap gap-2">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 md:px-10 py-4 flex flex-wrap gap-2">
           {collection.tags.map((tag) => (
             <span
               key={tag}
@@ -316,12 +319,35 @@ export default function CollectionDetailPage() {
         </div>
       )}
 
-      <section className="max-w-[1600px] mx-auto px-6 md:px-10 pt-8">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold">
-            Watch Order
-            <span className="text-zinc-500 font-normal text-sm ml-2">({collection.movies?.length || 0})</span>
-          </h2>
+      <section className="max-w-[1600px] mx-auto px-4 sm:px-6 md:px-10 pt-8">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-xl font-bold">
+              Watch Order
+              <span className="text-zinc-500 font-normal text-sm ml-2">({collection.movies?.length || 0})</span>
+            </h2>
+            <div className="flex flex-wrap items-center gap-1.5 bg-zinc-900/80 border border-zinc-800 rounded-xl p-1">
+              {[
+                { id: "all", label: "All" },
+                { id: "watched", label: "Watched" },
+                { id: "watchlist", label: "Watchlist" },
+                { id: "favorite", label: "Favorite" },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    statusFilter === tab.id
+                      ? "bg-purple-600 text-white shadow-sm"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
           {canPersonalize && reorderMode && (
             <div className="flex items-center gap-2">
               <input
@@ -350,7 +376,15 @@ export default function CollectionDetailPage() {
           />
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
-            {collection.movies?.map((movie) => (
+            {collection.movies
+              ?.filter((movie) => {
+                const id = Number(movie.id);
+                if (statusFilter === "watched") return Boolean(movie.watched || watchedIds?.has(id));
+                if (statusFilter === "watchlist") return Boolean(watchlistIds?.has(id));
+                if (statusFilter === "favorite") return Boolean(favoriteIds?.has(id));
+                return true;
+              })
+              .map((movie) => (
               <div key={`${movie.orderIndex}-${movie.id}`} className="relative">
                 <div className="absolute top-2 left-2 z-10 min-w-[1.5rem] h-6 px-1.5 rounded-full bg-black/70 backdrop-blur-sm text-[11px] font-bold text-white flex items-center justify-center border border-white/10">
                   {(movie.orderIndex ?? 0) + 1}
@@ -368,7 +402,7 @@ export default function CollectionDetailPage() {
       </section>
 
       {collection.plannedTitles?.length > 0 && (
-        <section className="max-w-[1600px] mx-auto px-6 md:px-10 pt-10 pb-4">
+        <section className="max-w-[1600px] mx-auto px-4 sm:px-6 md:px-10 pt-10 pb-4">
           <h2 className="text-xl font-bold mb-4">
             Upcoming / TBD
             <span className="text-zinc-500 font-normal text-sm ml-2">({collection.plannedTitles.length})</span>

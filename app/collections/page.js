@@ -147,7 +147,7 @@ export default function CollectionsDiscoverPage() {
       <div className="relative overflow-hidden border-b border-zinc-800/50">
         <div className="absolute inset-0 bg-gradient-to-br from-purple-900/30 via-black to-cyan-900/20" />
         <div className="absolute top-0 right-0 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl" />
-        <div className="relative max-w-[1600px] mx-auto px-6 md:px-10 pt-12 pb-10">
+        <div className="relative max-w-[1600px] mx-auto px-4 sm:px-6 md:px-10 pt-12 pb-10">
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
             <div>
               <div className="inline-flex items-center gap-2 mb-3 px-3 py-1 rounded-full bg-purple-500/15 border border-purple-500/30 text-purple-300 text-xs font-semibold uppercase tracking-widest">
@@ -227,7 +227,7 @@ export default function CollectionsDiscoverPage() {
           {!isFiltering && (
             <>
               {inProgress.length > 0 && (
-                <section className="px-6 md:px-10 pt-8 mb-8">
+                <section className="px-4 sm:px-6 md:px-10 pt-8 mb-8">
                   <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
                     <Play size={18} className="text-green-400" />
                     Continue Watching
@@ -289,7 +289,7 @@ export default function CollectionsDiscoverPage() {
               />
 
               {myCollections.length === 0 && savedCollections.length === 0 && getToken() && (
-                <div className="px-6 md:px-10 py-8 text-center text-zinc-500 text-sm">
+                <div className="px-4 sm:px-6 md:px-10 py-8 text-center text-zinc-500 text-sm">
                   Create a collection or save one from below to build your library.
                 </div>
               )}
@@ -325,7 +325,7 @@ export default function CollectionsDiscoverPage() {
           )}
 
           {isFiltering && (
-            <section className="px-6 md:px-10 mt-4">
+            <section className="px-4 sm:px-6 md:px-10 mt-4">
               <div className="flex items-center gap-2 mb-6">
                 <Filter size={18} className="text-zinc-500" />
                 <h2 className="text-xl font-bold text-white">
