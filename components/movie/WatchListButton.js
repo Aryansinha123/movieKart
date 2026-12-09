@@ -53,14 +53,14 @@ export default function WatchlistButton({ movieId, className, children }) {
     <button
       type="button"
       onClick={toggleWatchlist}
-      className={
+      className={`${
         className ||
-        `px-6 py-3 rounded-xl font-bold text-sm active:scale-95 transition-all flex items-center gap-2 border ${
-          isInWatchlist
-            ? "bg-emerald-600/90 hover:bg-emerald-600 border-emerald-500/40 text-white"
-            : "bg-red-500 hover:bg-red-600 border-red-400/30 text-white"
-        }`
-      }
+        "px-6 py-3 rounded-xl font-bold text-sm active:scale-95 transition-all flex items-center gap-2 border bg-red-500 hover:bg-red-600 border-red-400/30 text-white"
+      } ${
+        isInWatchlist
+          ? "!bg-emerald-600 !border-emerald-400/60 text-white shadow-lg shadow-emerald-500/25"
+          : ""
+      }`}
     >
       {children ? (
         children

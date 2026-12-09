@@ -28,6 +28,7 @@ export function UserProvider({ children }) {
 
     try {
       const res = await fetch("/api/user/stats", {
+        cache: "no-store",
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
