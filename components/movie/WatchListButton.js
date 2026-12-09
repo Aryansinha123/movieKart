@@ -25,7 +25,6 @@ export default function WatchlistButton({ movieId, className, children }) {
     const nextState = !isInWatchlist;
     setOptimisticState(nextState);
     toast.success(nextState ? "Added to Watchlist" : "Removed from Watchlist");
-    window.dispatchEvent(new Event("user-stats-update"));
 
     try {
       const res = await fetch("/api/watchlist", {
@@ -41,6 +40,8 @@ export default function WatchlistButton({ movieId, className, children }) {
       if (!res.ok || !data?.success) {
         setOptimisticState(null);
         toast.error(data?.message || "Failed to update Watchlist");
+      } else {
+        window.dispatchEvent(new Event("user-stats-update"));
       }
     } catch {
       setOptimisticState(null);

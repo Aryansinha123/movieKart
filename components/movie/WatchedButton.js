@@ -26,7 +26,6 @@ export default function WatchedButton({ movieId, onSuccess, className, children 
     setOptimisticState(nextState);
     if (nextState) onSuccess?.();
     toast.success(nextState ? "Added to watched movies!" : "Removed from watched movies");
-    window.dispatchEvent(new Event("user-stats-update"));
 
     try {
       const res = await fetch("/api/watched", {
@@ -42,6 +41,8 @@ export default function WatchedButton({ movieId, onSuccess, className, children 
       if (!res.ok || !data?.success) {
         setOptimisticState(null);
         toast.error(data?.message || "Failed to update watched status.");
+      } else {
+        window.dispatchEvent(new Event("user-stats-update"));
       }
     } catch (err) {
       setOptimisticState(null);
