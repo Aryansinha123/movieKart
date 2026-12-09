@@ -187,7 +187,7 @@ export default function CollectionDetailPage() {
 
   return (
     <main className="min-h-screen bg-black text-white pb-20">
-      <div className="relative h-[45vh] md:h-[55vh] overflow-hidden">
+      <div className="relative min-h-[45vh] md:min-h-[55vh] pt-10 flex flex-col justify-end">
         <CollectionCoverBanner
           src={collection.bannerUrl || collection.coverImage}
           alt={collection.title}
