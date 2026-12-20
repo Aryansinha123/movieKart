@@ -130,6 +130,45 @@ async function getVideos(idStr) {
   }
 }
 
+function CastGrid({ cast }) {
+  return (
+    <div className="mt-4 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+      {cast.map((person) => (
+        <Link
+          key={person.credit_id ?? person.cast_id ?? `${person.id}-${person.character}`}
+          href={getPersonUrl(person.id, person.name)}
+          prefetch={false}
+          className="group min-w-0 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/40 transition-colors hover:border-red-500/50"
+        >
+          {person.profile_path ? (
+            <Image
+              src={getImagePath(person.profile_path)}
+              alt=""
+              width={300}
+              height={450}
+              sizes="(min-width: 1024px) 180px, (min-width: 768px) 25vw, 50vw"
+              className="h-[210px] w-full object-cover transition-transform duration-500 group-hover:scale-105"
+            />
+          ) : (
+            <div className="flex h-[210px] w-full items-center justify-center bg-zinc-800 text-sm text-zinc-400">
+              No Image
+            </div>
+          )}
+          <div className="p-3 break-words">
+            <p className="text-sm font-semibold">{person.name}</p>
+            {person.original_name && person.original_name !== person.name && (
+              <p className="mt-1 text-xs text-zinc-500">{person.original_name}</p>
+            )}
+            {person.character && (
+              <p className="mt-1 text-xs text-zinc-400">as {person.character}</p>
+            )}
+          </div>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 async function getCredits(idStr) {
   if (!process.env.TMDB_API_KEY) return null;
   try {
@@ -299,7 +338,7 @@ export default async function MoviePage({ params }) {
     notFound();
   }
 
-  const credits = await getCredits(movie.id);
+  const credits = (await getCredits(movie.id)) ?? movie.credits;
   const watchProvidersRes = await getWatchProviders(movie.id);
   const videosRes = await getVideos(movie.id);
   const soundtrackData = await getMovieSoundtrackData({
@@ -322,7 +361,7 @@ export default async function MoviePage({ params }) {
 
   const { providers, watchLink } = parseWatchProviders(watchProvidersRes, movie.title);
   const director = credits?.crew?.find((c) => c.job === "Director");
-  const topActors = credits?.cast?.slice(0, 12) || [];
+  const cast = Array.isArray(credits?.cast) ? credits.cast : [];
 
   // ─── JSON-LD Structured Data ──────────────────────────────────
   const mainSchema = movie.media_type === "tv" ? {
@@ -362,8 +401,8 @@ export default async function MoviePage({ params }) {
         "url": `${SITE_URL}${getPersonUrl(director.id, director.name)}`,
       },
     }),
-    ...(topActors.length > 0 && {
-      "actor": topActors.slice(0, 5).map((a) => ({
+    ...(cast.length > 0 && {
+      "actor": cast.slice(0, 5).map((a) => ({
         "@type": "Person",
         "name": a.name,
         "url": `${SITE_URL}${getPersonUrl(a.id, a.name)}`,
@@ -671,36 +710,19 @@ export default async function MoviePage({ params }) {
       )}
 
       {/* Cast Section with structured profile links */}
-      {topActors.length > 0 ? (
+      {cast.length > 0 ? (
         <section id="cast" className="max-w-6xl mx-auto px-6 md:px-10 pt-10 scroll-mt-20">
-          <h2 className="text-2xl font-bold">Cast</h2>
-          <div className="mt-4 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
-            {topActors.map((p) => (
-              <Link
-                key={p.cast_id ?? p.credit_id ?? p.id}
-                href={getPersonUrl(p.id, p.name)}
-                className="rounded-xl border border-zinc-800 bg-zinc-900/40 overflow-hidden hover:border-red-500/50 transition-colors group"
-              >
-                {p.profile_path ? (
-                  <Image
-                    src={getImagePath(p.profile_path)}
-                    alt={p.name}
-                    width={300}
-                    height={450}
-                    className="w-full h-[210px] object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                ) : (
-                  <div className="w-full h-[210px] bg-zinc-800 flex items-center justify-center text-zinc-400 text-sm">
-                    No Image
-                  </div>
-                )}
-                <div className="p-3">
-                  <p className="font-semibold text-sm truncate">{p.name}</p>
-                  <p className="text-xs text-zinc-400 mt-1 truncate">{p.character}</p>
-                </div>
-              </Link>
-            ))}
-          </div>
+          <h2 className="text-2xl font-bold">Cast <span className="text-base font-normal text-zinc-400">({cast.length})</span></h2>
+          <CastGrid cast={cast.slice(0, 12)} />
+          {cast.length > 12 && (
+            <details className="group/cast mt-4">
+              <summary className="w-fit cursor-pointer rounded-lg border border-zinc-700 px-4 py-2 text-sm font-medium hover:border-red-500/50">
+                <span className="group-open/cast:hidden">Show all cast ({cast.length})</span>
+                <span className="hidden group-open/cast:inline">Show fewer cast members</span>
+              </summary>
+              <CastGrid cast={cast.slice(12)} />
+            </details>
+          )}
         </section>
       ) : null}
 
