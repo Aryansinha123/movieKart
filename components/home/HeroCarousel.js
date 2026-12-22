@@ -9,12 +9,10 @@ import Link from "next/link";
 import { getMovieUrl } from "@/utils/slugify";
 import HeroControls from "./HeroControls";
 
-const BASE_AUTO_PLAY_MS = 12000;
+const TRAILER_AUTO_PLAY_MS = 20000;
+const POSTER_AUTO_PLAY_MS = 3000;
 const SWIPE_THRESHOLD = 60;
 
-function getSlideDuration() {
-  return 20000;
-}
 
 export default function HeroCarousel() {
   // ── Slides from global persistent cache ─────────────────────────
@@ -196,7 +194,7 @@ export default function HeroCarousel() {
 
   const slide = slides[current];
   const hasAvailableTrailer = !!slide?.trailerKey && !unavailableTrailerKeys.has(slide.trailerKey);
-  const slideDuration = slide ? getSlideDuration(slide) : BASE_AUTO_PLAY_MS;
+  const slideDuration = hasAvailableTrailer ? TRAILER_AUTO_PLAY_MS : POSTER_AUTO_PLAY_MS;
   const isTimerActive = isPlaying && !isHovered && (!hasAvailableTrailer || playingIdx === current);
   // True when the current slide's trailer is confirmed playing
   const isTrailerPlaying = hasAvailableTrailer && playingIdx === current;
