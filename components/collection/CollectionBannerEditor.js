@@ -7,6 +7,8 @@ import { BANNER_GRADIENTS, THEME_COLORS } from "@/lib/collectionConstants";
 
 export default function CollectionBannerEditor({
   bannerUrl,
+  defaultBannerUrl = "",
+  allowCover = true,
   coverUrl,
   bannerStyle = {},
   onBannerUrlChange,
@@ -16,10 +18,43 @@ export default function CollectionBannerEditor({
   movies = [],
 }) {
   const [tab, setTab] = useState("banner");
+  const [movieQuery, setMovieQuery] = useState("");
+  const [movieResults, setMovieResults] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
+
+  const availableMovies = (movieResults ?? movies).filter((movie) => movie?.backdrop_path || movie?.poster_path);
+
+  async function searchMovieBanners() {
+    if (!movieQuery.trim() || searching) return;
+    setSearching(true);
+    setSearchError("");
+    try {
+      const response = await fetch("/api/movies/search?query=" + encodeURIComponent(movieQuery.trim()));
+      if (!response.ok) throw new Error("Search failed");
+      const data = await response.json();
+      setMovieResults(Array.isArray(data) ? data.filter((movie) => movie?.media_type !== "person").slice(0, 20) : []);
+    } catch {
+      setSearchError("Unable to search. Please try again.");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  function chooseMovieBanner(movie) {
+    const path = movie.backdrop_path || movie.poster_path;
+    if (!path) return;
+    onBannerUrlChange("https://image.tmdb.org/t/p/w1280" + path);
+    onBannerStyleChange({ ...bannerStyle, autoGenerate: false });
+  }
 
   function handleBannerUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      alert("Choose a JPG, PNG or WebP image.");
+      return;
+    }
     if (file.size > 2 * 1024 * 1024) {
       alert("Please select an image smaller than 2MB.");
       return;
@@ -46,7 +81,7 @@ export default function CollectionBannerEditor({
   return (
     <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-5 space-y-4">
       <div className="flex gap-2">
-        {["banner", "cover", "style"].map((t) => (
+        {(allowCover ? ["banner", "cover", "style"] : ["banner", "style"]).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -62,8 +97,8 @@ export default function CollectionBannerEditor({
       {tab === "banner" && (
         <div className="space-y-3">
           <div className="relative h-32 rounded-xl overflow-hidden border border-zinc-800">
-            {bannerUrl ? (
-              <Image src={bannerUrl} alt="Banner preview" fill className="object-cover" />
+            {(bannerUrl || defaultBannerUrl) ? (
+              <Image src={bannerUrl || defaultBannerUrl} alt="Banner preview" fill className="object-cover" />
             ) : gradientClass ? (
               <div className={`absolute inset-0 bg-gradient-to-br ${gradientClass}`} />
             ) : (
@@ -74,7 +109,7 @@ export default function CollectionBannerEditor({
             <label className="cursor-pointer inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold transition-colors">
               <Upload size={14} />
               Upload Banner
-              <input type="file" accept="image/*" onChange={handleBannerUpload} className="hidden" />
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleBannerUpload} className="hidden" />
             </label>
             {onAutoGenerate && movies.length > 0 && (
               <button
@@ -91,9 +126,42 @@ export default function CollectionBannerEditor({
                 className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-zinc-800 hover:bg-red-500/20 text-xs text-zinc-400 hover:text-red-400 transition-colors cursor-pointer"
               >
                 <X size={14} />
-                Clear
+                Use default
               </button>
             )}
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs text-zinc-400 font-semibold">Choose any movie banner</p>
+            <div className="flex gap-2">
+              <input value={movieQuery} onChange={(e) => setMovieQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); searchMovieBanners(); } }}
+                placeholder="Search any movie..."
+                className="min-w-0 flex-1 p-2.5 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
+              <button type="button" disabled={searching || !movieQuery.trim()} onClick={searchMovieBanners}
+                className="px-3 rounded-lg bg-purple-600 text-sm font-semibold disabled:opacity-50">
+                {searching ? "Searching..." : "Search"}
+              </button>
+            </div>
+            {searchError && <p role="alert" className="text-xs text-red-400">{searchError}</p>}
+            {movieResults !== null && (
+              <button type="button" onClick={() => { setMovieResults(null); setMovieQuery(""); setSearchError(""); }}
+                className="text-xs text-purple-400">Show collection movies</button>
+            )}
+            {availableMovies.length > 0 ? (
+              <div className="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto">
+                {availableMovies.map((movie) => {
+                  const image = "https://image.tmdb.org/t/p/w300" + (movie.backdrop_path || movie.poster_path);
+                  const selected = bannerUrl === "https://image.tmdb.org/t/p/w1280" + (movie.backdrop_path || movie.poster_path);
+                  return (
+                    <button type="button" key={movie.id} onClick={() => chooseMovieBanner(movie)} aria-pressed={selected}
+                      className={"text-left rounded-lg overflow-hidden border " + (selected ? "border-purple-400" : "border-zinc-800")}>
+                      <div className="relative h-16"><Image src={image} alt="" fill className="object-cover" sizes="160px" /></div>
+                      <span className="block truncate p-1.5 text-xs">{movie.title || movie.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : movieResults !== null && <p className="text-xs text-zinc-500">No matching movie images found.</p>}
           </div>
           <input
             type="text"

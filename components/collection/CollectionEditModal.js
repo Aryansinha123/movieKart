@@ -24,7 +24,7 @@ export default function CollectionEditModal({
   const [visibility, setVisibility] = useState(
     collection.visibility || (collection.isPublic ? "public" : "private")
   );
-  const [bannerUrl, setBannerUrl] = useState(collection.bannerUrl || "");
+  const [bannerUrl, setBannerUrl] = useState(isPersonalized ? (collection.personalBannerUrl ?? collection.bannerUrl ?? "") : collection.bannerUrl || "");
   const [coverUrl, setCoverUrl] = useState(collection.imageUrl || collection.coverImage || "");
   const [bannerStyle, setBannerStyle] = useState(collection.bannerStyle || {});
   const [saving, setSaving] = useState(false);
@@ -175,6 +175,8 @@ export default function CollectionEditModal({
 
           <CollectionBannerEditor
             bannerUrl={bannerUrl}
+            defaultBannerUrl={isPersonalized ? collection.coverImage || "" : ""}
+            allowCover={!isPersonalized}
             coverUrl={isPersonalized ? "" : coverUrl}
             bannerStyle={bannerStyle}
             onBannerUrlChange={setBannerUrl}

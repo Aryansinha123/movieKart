@@ -189,6 +189,7 @@ export default function CollectionDetailPage() {
     <main className="min-h-screen bg-black text-white pb-20">
       <div className="relative min-h-[45vh] md:min-h-[55vh] pt-10 flex flex-col justify-end">
         <CollectionCoverBanner
+          key={collection.bannerUrl || collection.coverImage}
           src={collection.bannerUrl || collection.coverImage}
           alt={collection.title}
           gradient={gradient}
@@ -261,7 +262,7 @@ export default function CollectionDetailPage() {
               totalCount={collection.totalCount}
               size="large"
             />
-            <SaveCuratedButton slug={collection.slug} saved={collection.saved} />
+            <SaveCuratedButton slug={collection.slug} saved={collection.saved} onToggle={async () => setCollection(await loadCollection())} />
             {collection.saved && (
               <>
                 <button

@@ -32,7 +32,7 @@ export async function GET(req) {
       .map((s) => {
         const col = byId.get(s.curatedCollectionId.toString());
         if (!col) return null;
-        return { ...col, savedAt: s.createdAt };
+        return { ...col, bannerUrl: s.personalBannerUrl || col.coverImage || "", savedAt: s.createdAt };
       })
       .filter(Boolean);
 

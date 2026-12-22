@@ -9,6 +9,7 @@ import CuratedCollectionCard from "./CuratedCollectionCard";
 export default function UserCollectionCard({ collection, showProgress = false, onRemove }) {
   const href = collection.href || `/collection/view/${collection._id}`;
   const coverSrc =
+    collection.bannerUrl ||
     collection.imageUrl ||
     collection.coverImage ||
     (collection.firstMoviePoster

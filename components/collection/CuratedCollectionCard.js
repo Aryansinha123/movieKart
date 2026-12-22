@@ -47,7 +47,8 @@ export default function CuratedCollectionCard({ collection, variant = "default",
       <Link href={`/collections/${collection.slug}`} className="block">
         <div className={`relative ${isLarge ? "h-48 md:h-56" : "h-40"} overflow-hidden`}>
           <CoverImage
-            src={collection.coverImage}
+            key={collection.bannerUrl || collection.coverImage}
+            src={collection.bannerUrl || collection.coverImage}
             alt={collection.title}
             gradient={gradient}
             isLarge={isLarge}
@@ -117,11 +118,11 @@ export function CuratedCollectionRow({ title, subtitle, collections, variant = "
 
   return (
     <section className="mb-12">
-      <div className="mb-5 px-6 md:px-10">
+      <div className="mb-5 px-8 md:px-14">
         <h2 className="text-xl md:text-2xl font-bold text-white">{title}</h2>
         {subtitle && <p className="text-zinc-500 text-sm mt-1">{subtitle}</p>}
       </div>
-      <div className="flex gap-5 overflow-x-auto px-6 md:px-10 pb-4 no-scrollbar snap-x snap-mandatory">
+      <div className="flex gap-5 overflow-x-auto px-8 md:px-14 scroll-pl-8 md:scroll-pl-14 pb-4 no-scrollbar snap-x snap-mandatory">
         {collections.map((col) => (
           <div key={col.slug || col.id} className="snap-start">
             <CuratedCollectionCard

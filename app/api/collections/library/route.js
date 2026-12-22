@@ -85,6 +85,7 @@ export async function GET(req) {
           ...col,
           id: col._id.toString(),
           type: "curated-saved",
+          bannerUrl: save.personalBannerUrl || col.coverImage || "",
           saved: true,
           savedAt: save.createdAt,
           isPersonalized: Boolean(save.personalItems?.length || save.personalBannerUrl),
@@ -114,6 +115,7 @@ export async function GET(req) {
         return {
           ...col,
           type: "community-saved",
+          bannerUrl: save.personalBannerUrl || col.bannerUrl || col.imageUrl || "",
           saved: true,
           savedAt: save.createdAt,
           isPersonalized: Boolean(save.personalItems?.length || save.personalBannerUrl),
