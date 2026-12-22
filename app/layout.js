@@ -1,5 +1,6 @@
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import Snowfall from "@/components/Snowfall";
 import Navbar from "@/components/navbar/Navbar";
 import { Toaster } from "react-hot-toast";
 import JsonLd from "@/components/JsonLd";
@@ -130,6 +131,7 @@ export default function RootLayout({ children }) {
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col bg-black">
+        <Snowfall />
         <JsonLd data={websiteJsonLd} />
         <JsonLd data={organizationJsonLd} />
         <UserProvider>

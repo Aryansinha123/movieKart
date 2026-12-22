@@ -159,3 +159,40 @@ body {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.6; transform: scale(0.85); }
 }
+
+
+/* Seasonal decoration: global, non-interactive, and motion-accessible. */
+.holiday-snowfall {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.holiday-snowflake {
+  position: absolute;
+  top: -12px;
+  left: var(--snow-x);
+  width: var(--snow-size);
+  height: var(--snow-size);
+  border-radius: 50%;
+  background: #fff;
+  opacity: var(--snow-opacity);
+  box-shadow: 0 0 4px rgba(219, 234, 254, 0.45);
+  animation: holiday-snow-fall var(--snow-duration) linear var(--snow-delay) infinite;
+}
+
+@keyframes holiday-snow-fall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--snow-drift), calc(100vh + 24px), 0); }
+}
+
+@media (max-width: 640px) {
+  .holiday-snowflake:nth-child(n + 19) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holiday-snowfall { display: none; }
+}
