@@ -3,12 +3,11 @@ import { getUserFromToken } from "@/lib/getUser";
 import {
   queryCuratedCollections,
   enrichCollectionList,
-  ensureCuratedCollectionsSeeded,
+
 } from "@/lib/curatedCollections";
 
 export async function GET(req) {
   try {
-    await ensureCuratedCollectionsSeeded();
 
     const { searchParams } = new URL(req.url);
     const search = searchParams.get("search") || "";

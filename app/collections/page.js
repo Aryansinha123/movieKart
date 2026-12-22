@@ -26,7 +26,7 @@ export default function CollectionsDiscoverPage() {
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
 
-  const fetchDiscover = useCallback(async () => {
+  const fetchDiscover = useCallback(async (signal) => {
     try {
       const params = new URLSearchParams({ sort });
       if (search) params.set("search", search);
@@ -37,11 +37,11 @@ export default function CollectionsDiscoverPage() {
       const token = getToken();
       if (token) headers.Authorization = `Bearer ${token}`;
 
-      const res = await fetch(`/api/curated-collections?${params}`, { headers });
+      const res = await fetch(`/api/curated-collections?${params}`, { headers, signal });
       const json = await res.json();
-      if (json.success) setDiscover(json);
+      if (!signal.aborted && json.success) setDiscover(json);
     } catch {
-      setDiscover(null);
+      if (!signal.aborted) setDiscover(null);
     }
   }, [search, category, mediaType, sort]);
 
@@ -62,14 +62,25 @@ export default function CollectionsDiscoverPage() {
     }
   }, []);
 
+  // Render discovery as soon as it is ready; slow private library calls
+  // should not block featured/trending/recommended collections.
   useEffect(() => {
-    setLoading(true);
-    const timer = setTimeout(async () => {
-      await Promise.all([fetchLibrary(), fetchDiscover()]);
-      setLoading(false);
-    }, search ? 400 : 0);
+    const timer = setTimeout(fetchLibrary, 0);
     return () => clearTimeout(timer);
-  }, [fetchLibrary, fetchDiscover, search]);
+  }, [fetchLibrary]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      await fetchDiscover(controller.signal);
+      if (!controller.signal.aborted) setLoading(false);
+    }, search ? 400 : 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [fetchDiscover, search]);
 
   async function removeSavedCurated(col) {
     const token = getToken();

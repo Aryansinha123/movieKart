@@ -27,7 +27,7 @@ export default function HeroCarousel() {
   const [isHovered, setIsHovered] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
   const [unavailableTrailerKeys, setUnavailableTrailerKeys] = useState(new Set());
-  const [loadedTrailerKeys, setLoadedTrailerKeys] = useState(new Set());
+
   const [isMobile, setIsMobile] = useState(false);
   // Tracks which slide index is actively playing video (for poster fade)
   const [playingIdx, setPlayingIdx] = useState(null);
@@ -107,21 +107,6 @@ export default function HeroCarousel() {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, []);
-
-  // Cache preloaded trailer keys in a Set
-  useEffect(() => {
-    if (slides.length === 0) return;
-    const currentKey = slides[current]?.trailerKey;
-    const nextIdx = (current + 1) % slides.length;
-    const nextKey = slides[nextIdx]?.trailerKey;
-
-    setLoadedTrailerKeys((prev) => {
-      const nextKeys = new Set(prev);
-      if (currentKey) nextKeys.add(currentKey);
-      if (nextKey) nextKeys.add(nextKey);
-      return nextKeys;
-    });
-  }, [current, slides]);
 
   // Reset video ready state AND playing index on slide change
   useEffect(() => {
@@ -309,7 +294,7 @@ export default function HeroCarousel() {
             const isCurrent = idx === current;
             const isPreload = idx === (current + 1) % slides.length;
             const shouldMount =
-              s.trailerKey && !unavailableTrailerKeys.has(s.trailerKey) && (loadedTrailerKeys.has(s.trailerKey) || isCurrent || isPreload);
+              s.trailerKey && !unavailableTrailerKeys.has(s.trailerKey) && (isCurrent || isPreload);
             if (!shouldMount) return null;
             return (
               <HeroTrailer

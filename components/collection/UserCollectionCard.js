@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
+import CollectionArtwork from "./CollectionArtwork";
 import Link from "next/link";
 import { Film, User } from "lucide-react";
 import CuratedCollectionCard from "./CuratedCollectionCard";
@@ -21,11 +21,9 @@ export default function UserCollectionCard({ collection, showProgress = false, o
       <Link href={href} className="block">
         <div className="relative h-40 overflow-hidden">
           {coverSrc ? (
-            <Image
+            <CollectionArtwork
               src={coverSrc}
               alt={collection.name || collection.title}
-              fill
-              className="object-cover transition-transform duration-500 group-hover:scale-110"
               sizes="280px"
             />
           ) : (
@@ -33,7 +31,7 @@ export default function UserCollectionCard({ collection, showProgress = false, o
               <Film size={32} className="text-zinc-600" />
             </div>
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none" />
           <div className="absolute top-3 left-3 flex flex-col gap-1 items-start">
             <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-black/50 backdrop-blur-md text-white border border-white/10">
               {collection.category || "Custom"}

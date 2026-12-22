@@ -2,9 +2,35 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import CollectionArtwork from "./CollectionArtwork";
 import { Upload, Wand2, X } from "lucide-react";
 import { BANNER_GRADIENTS, THEME_COLORS } from "@/lib/collectionConstants";
 
+function readOptimizedImage(file, onChange) {
+  const reader = new FileReader();
+  reader.onerror = () => alert("Unable to read this image.");
+  reader.onload = () => {
+    const original = reader.result?.toString() || "";
+    const img = new window.Image();
+    img.onerror = () => alert("Unable to open this image.");
+    img.onload = () => {
+      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        onChange(original);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const compressed = canvas.toDataURL("image/webp", 0.86);
+      onChange(compressed.length < original.length ? compressed : original);
+    };
+    img.src = original;
+  };
+  reader.readAsDataURL(file);
+}
 export default function CollectionBannerEditor({
   bannerUrl,
   defaultBannerUrl = "",
@@ -59,9 +85,7 @@ export default function CollectionBannerEditor({
       alert("Please select an image smaller than 2MB.");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => onBannerUrlChange(reader.result?.toString() || "");
-    reader.readAsDataURL(file);
+    readOptimizedImage(file, onBannerUrlChange);
   }
 
   function handleCoverUpload(e) {
@@ -71,9 +95,7 @@ export default function CollectionBannerEditor({
       alert("Please select an image smaller than 2MB.");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => onCoverUrlChange(reader.result?.toString() || "");
-    reader.readAsDataURL(file);
+    readOptimizedImage(file, onCoverUrlChange);
   }
 
   const gradientClass = BANNER_GRADIENTS.find((g) => g.id === bannerStyle.gradient)?.class;
@@ -98,7 +120,7 @@ export default function CollectionBannerEditor({
         <div className="space-y-3">
           <div className="relative h-32 rounded-xl overflow-hidden border border-zinc-800">
             {(bannerUrl || defaultBannerUrl) ? (
-              <Image src={bannerUrl || defaultBannerUrl} alt="Banner preview" fill className="object-cover" />
+              <CollectionArtwork src={bannerUrl || defaultBannerUrl} alt="Banner preview" sizes="450px" />
             ) : gradientClass ? (
               <div className={`absolute inset-0 bg-gradient-to-br ${gradientClass}`} />
             ) : (
@@ -155,7 +177,7 @@ export default function CollectionBannerEditor({
                   return (
                     <button type="button" key={movie.id} onClick={() => chooseMovieBanner(movie)} aria-pressed={selected}
                       className={"text-left rounded-lg overflow-hidden border " + (selected ? "border-purple-400" : "border-zinc-800")}>
-                      <div className="relative h-16"><Image src={image} alt="" fill className="object-cover" sizes="160px" /></div>
+                      <div className="relative h-16"><Image src={image} alt="" fill className="object-contain bg-zinc-950" sizes="160px" /></div>
                       <span className="block truncate p-1.5 text-xs">{movie.title || movie.name}</span>
                     </button>
                   );
@@ -177,7 +199,7 @@ export default function CollectionBannerEditor({
         <div className="space-y-3">
           <div className="relative w-24 h-32 rounded-xl overflow-hidden border border-zinc-800 mx-auto">
             {coverUrl ? (
-              <Image src={coverUrl} alt="Cover preview" fill className="object-cover" />
+              <Image src={coverUrl} alt="Cover preview" fill className="object-contain bg-zinc-950" sizes="96px" />
             ) : (
               <div className="absolute inset-0 bg-zinc-800 flex items-center justify-center text-zinc-600 text-xs">
                 No cover

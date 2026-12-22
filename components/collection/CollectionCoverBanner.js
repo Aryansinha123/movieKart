@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
+import CollectionArtwork from "./CollectionArtwork";
 
 export default function CollectionCoverBanner({
   src,
@@ -30,12 +30,10 @@ export default function CollectionCoverBanner({
 
   return (
     <>
-      <Image
+      <CollectionArtwork
         src={src}
         alt={alt}
-        fill
         priority
-        className="object-cover object-center"
         sizes="100vw"
         onError={() => setFailed(true)}
       />

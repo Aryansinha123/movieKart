@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
+import CollectionArtwork from "./CollectionArtwork";
 import Link from "next/link";
 import { Film } from "lucide-react";
 import SaveCuratedButton from "./SaveCuratedButton";
@@ -23,11 +23,9 @@ function CoverImage({ src, alt, gradient, isLarge }) {
   }
 
   return (
-    <Image
+    <CollectionArtwork
       src={src}
       alt={alt}
-      fill
-      className="object-cover transition-transform duration-500 group-hover:scale-110"
       sizes="(max-width: 768px) 320px, 380px"
       onError={() => setFailed(true)}
     />
@@ -53,7 +51,7 @@ export default function CuratedCollectionCard({ collection, variant = "default",
             gradient={gradient}
             isLarge={isLarge}
           />
-          <div className={`absolute inset-0 bg-gradient-to-t ${gradient} via-black/20 to-transparent`} />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none" />
           <div className="absolute top-3 left-3">
             <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-black/50 backdrop-blur-md text-white border border-white/10">
               {collection.category}
