@@ -222,7 +222,7 @@ export default function Navbar() {
       <Link href="/" className="flex items-center gap-2.5 group">
         {/* Desktop: Sleek Cinematic Brand Logo */}
         <Image
-          src="/icon.png"
+          src="/icon.svg"
           alt="MovieKart"
           width={32}
           height={32}
@@ -236,7 +236,7 @@ export default function Navbar() {
         </h1>
         {/* Mobile: Show logo icon */}
         <Image
-          src="/icon.png"
+          src="/icon.svg"
           alt="MovieKart"
           width={36}
           height={36}
@@ -518,7 +518,7 @@ export default function Navbar() {
             className="flex items-center gap-3 pb-4 border-b border-zinc-800"
           >
             <Image
-              src="/icon.png"
+              src="/icon.svg"
               alt="MovieKart"
               width={32}
               height={32}

@@ -9,8 +9,13 @@ export default function manifest() {
     theme_color: "#111827",
     icons: [
       {
-        src: "/icon.png",
-        sizes: "any",
+        src: "/christmas-icon-192.png",
+        sizes: "192x192",
+        type: "image/png",
+      },
+      {
+        src: "/christmas-icon-512.png",
+        sizes: "512x512",
         type: "image/png",
       },
     ],
