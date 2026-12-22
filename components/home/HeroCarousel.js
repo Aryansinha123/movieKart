@@ -28,7 +28,7 @@ export default function HeroCarousel() {
   const [hasInteracted, setHasInteracted] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
-  const [currentVideoReady, setCurrentVideoReady] = useState(false);
+  const [unavailableTrailerKeys, setUnavailableTrailerKeys] = useState(new Set());
   const [loadedTrailerKeys, setLoadedTrailerKeys] = useState(new Set());
   const [isMobile, setIsMobile] = useState(false);
   // Tracks which slide index is actively playing video (for poster fade)
@@ -127,7 +127,6 @@ export default function HeroCarousel() {
 
   // Reset video ready state AND playing index on slide change
   useEffect(() => {
-    setCurrentVideoReady(false);
     setPlayingIdx(null);
   }, [current]);
 
@@ -184,18 +183,23 @@ export default function HeroCarousel() {
   // Called by HeroTrailer when YouTube confirms playback (playerState=1)
   const handleVideoPlaying = useCallback(
     (idx) => {
-      setCurrentVideoReady(true);
       setPlayingIdx(idx);
       console.log(`[HeroCarousel] Trailer confirmed playing for slide index: ${idx}`);
     },
     []
   );
 
+  const handleTrailerError = useCallback((idx, videoKey) => {
+    setUnavailableTrailerKeys((previous) => new Set(previous).add(videoKey));
+    setPlayingIdx((previous) => previous === idx ? null : previous);
+  }, []);
+
   const slide = slides[current];
+  const hasAvailableTrailer = !!slide?.trailerKey && !unavailableTrailerKeys.has(slide.trailerKey);
   const slideDuration = slide ? getSlideDuration(slide) : BASE_AUTO_PLAY_MS;
-  const isTimerActive = isPlaying && !isHovered && (!slide?.trailerKey || currentVideoReady);
+  const isTimerActive = isPlaying && !isHovered && (!hasAvailableTrailer || playingIdx === current);
   // True when the current slide's trailer is confirmed playing
-  const isTrailerPlaying = playingIdx === current;
+  const isTrailerPlaying = hasAvailableTrailer && playingIdx === current;
 
   useEffect(() => {
     if (!isTimerActive || slides.length <= 1 || isDragging.current) return;
@@ -307,19 +311,16 @@ export default function HeroCarousel() {
             const isCurrent = idx === current;
             const isPreload = idx === (current + 1) % slides.length;
             const shouldMount =
-              s.trailerKey && (loadedTrailerKeys.has(s.trailerKey) || isCurrent || isPreload);
+              s.trailerKey && !unavailableTrailerKeys.has(s.trailerKey) && (loadedTrailerKeys.has(s.trailerKey) || isCurrent || isPreload);
             if (!shouldMount) return null;
             return (
               <HeroTrailer
-                key={s.id}
+                key={s.id + ":" + s.trailerKey}
                 slideIdx={idx}
                 videoKey={s.trailerKey}
                 isCurrent={isCurrent}
                 isCarouselPlaying={isPlaying}
-                onError={() => {
-                  // Hide trailer / advance if geo-blocked or unavailable
-                  setCurrent((prev) => (prev + 1) % slides.length);
-                }}
+                onError={handleTrailerError}
                 isMuted={isMuted}
                 hasInteracted={hasInteracted}
                 onPlaying={handleVideoPlaying}
