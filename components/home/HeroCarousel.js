@@ -172,6 +172,10 @@ export default function HeroCarousel() {
     []
   );
 
+  const handleVideoStopped = useCallback((idx) => {
+    setPlayingIdx((previous) => previous === idx ? null : previous);
+  }, []);
+
   const handleTrailerError = useCallback((idx, videoKey) => {
     setUnavailableTrailerKeys((previous) => new Set(previous).add(videoKey));
     setPlayingIdx((previous) => previous === idx ? null : previous);
@@ -182,7 +186,7 @@ export default function HeroCarousel() {
   const slideDuration = hasAvailableTrailer ? TRAILER_AUTO_PLAY_MS : POSTER_AUTO_PLAY_MS;
   const isTimerActive = isPlaying && !isHovered && (!hasAvailableTrailer || playingIdx === current);
   // True when the current slide's trailer is confirmed playing
-  const isTrailerPlaying = hasAvailableTrailer && playingIdx === current;
+  const isTrailerPlaying = isPlaying && hasAvailableTrailer && playingIdx === current;
 
   useEffect(() => {
     if (!isTimerActive || slides.length <= 1 || isDragging.current) return;
@@ -307,6 +311,7 @@ export default function HeroCarousel() {
                 isMuted={isMuted}
                 hasInteracted={hasInteracted}
                 onPlaying={handleVideoPlaying}
+                onStopped={handleVideoStopped}
               />
             );
           })}

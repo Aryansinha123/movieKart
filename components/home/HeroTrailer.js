@@ -27,7 +27,7 @@ function loadYoutubeApi() {
 
 export default memo(function HeroTrailer({
   slideIdx, videoKey, isCurrent, isCarouselPlaying, isMuted,
-  hasInteracted, onPlaying, onError,
+  hasInteracted, onPlaying, onStopped, onError,
 }) {
   const hostRef = useRef(null);
   const playerRef = useRef(null);
@@ -35,11 +35,11 @@ export default memo(function HeroTrailer({
   const failedRef = useRef(false);
   const visibleRef = useRef(false);
   const [videoVisible, setVideoVisible] = useState(false);
-  const options = useRef({ isCurrent, isCarouselPlaying, isMuted, hasInteracted, onPlaying, onError, slideIdx });
+  const options = useRef({ isCurrent, isCarouselPlaying, isMuted, hasInteracted, onPlaying, onStopped, onError, slideIdx });
 
   useEffect(() => {
-    options.current = { isCurrent, isCarouselPlaying, isMuted, hasInteracted, onPlaying, onError, slideIdx };
-  }, [isCurrent, isCarouselPlaying, isMuted, hasInteracted, onPlaying, onError, slideIdx]);
+    options.current = { isCurrent, isCarouselPlaying, isMuted, hasInteracted, onPlaying, onStopped, onError, slideIdx };
+  }, [isCurrent, isCarouselPlaying, isMuted, hasInteracted, onPlaying, onStopped, onError, slideIdx]);
 
   function syncPlayer(player, settings) {
     if (settings.isCurrent && settings.isCarouselPlaying) {
@@ -92,7 +92,17 @@ export default memo(function HeroTrailer({
             syncPlayer(target, options.current);
           },
           onStateChange: ({ data, target }) => {
-            if (cancelled || failedRef.current || data !== 1) return;
+            if (cancelled || failedRef.current) return;
+            // The provider can display native playback overlays when the video
+            // is paused, ended, cued or buffering. Return to the poster instead.
+            if (data !== 1) {
+              if (visibleRef.current) {
+                visibleRef.current = false;
+                setVideoVisible(false);
+                options.current.onStopped?.(options.current.slideIdx);
+              }
+              return;
+            }
             if (!options.current.isCurrent || !options.current.isCarouselPlaying) {
               target.pauseVideo();
               return;
@@ -119,9 +129,12 @@ export default memo(function HeroTrailer({
   }, [videoKey]);
 
   useEffect(() => {
-    if (!isCurrent) {
-      visibleRef.current = false;
-      // Each activation requires fresh playback confirmation.
+    if (!isCurrent || !isCarouselPlaying) {
+      if (visibleRef.current) {
+        visibleRef.current = false;
+        options.current.onStopped?.(options.current.slideIdx);
+      }
+      // Re-enter the trailer only after YouTube confirms playback.
       setVideoVisible(false);
     }
     if (readyRef.current && playerRef.current && !failedRef.current) {
@@ -145,8 +158,8 @@ export default memo(function HeroTrailer({
       data-hero-trailer={videoKey}
       className="absolute inset-0 overflow-hidden pointer-events-none"
       style={{
-        opacity: isCurrent && videoVisible ? 1 : 0,
-        transition: isCurrent && videoVisible ? "opacity 800ms ease-in-out" : "none",
+        opacity: isCurrent && isCarouselPlaying && videoVisible ? 1 : 0,
+        transition: isCurrent && isCarouselPlaying && videoVisible ? "opacity 800ms ease-in-out" : "none",
       }}
     />
   );
