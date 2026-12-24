@@ -41,6 +41,13 @@ const UserSchema = new mongoose.Schema(
       },
     ],
 
+    // TV-only cumulative checkpoint keyed by series and season.
+    seriesEpisodeProgress: {
+      type: Map,
+      of: Number,
+      default: () => ({}),
+    },
+
     favorites: [
       {
         type: Number,

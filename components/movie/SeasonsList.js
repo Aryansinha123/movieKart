@@ -3,8 +3,9 @@
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { getImagePath } from "@/utils/imagePath";
-import { X, Calendar, Star, ChevronDown, ChevronUp } from "lucide-react";
+import { X, Calendar, Star, ChevronDown, ChevronUp, Check, CheckCheck, Circle } from "lucide-react";
 import Link from "next/link";
+import { toast } from "react-hot-toast";
 import { getPersonUrl } from "@/utils/slugify";
 
 export default function SeasonsList({ seasons = [], seriesId }) {
@@ -13,6 +14,70 @@ export default function SeasonsList({ seasons = [], seriesId }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const detailsRef = useRef(null);
+  const [progress, setProgress] = useState(null);
+  const [progressError, setProgressError] = useState(false);
+  const [savingProgress, setSavingProgress] = useState(false);
+  const [progressReload, setProgressReload] = useState(0);
+  const savingRef = useRef(false);
+  const requestRef = useRef(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadProgress() {
+      try {
+        const token = localStorage.getItem("token");
+        if (!token) {
+          setProgress({});
+          setProgressError(false);
+          return;
+        }
+        const res = await fetch(`/api/series-progress?seriesId=${seriesId}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message);
+        if (!controller.signal.aborted) {
+          setProgress(data.progress);
+          setProgressError(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) setProgressError(true);
+      }
+    }
+    // Defer state changes until the effect has mounted.
+    Promise.resolve().then(loadProgress);
+    return () => controller.abort();
+  }, [seriesId, progressReload]);
+
+  async function saveProgress(action, episodeNumber) {
+    if (savingRef.current) return;
+    const token = localStorage.getItem("token");
+    if (!token) { toast.error("Please log in to track episodes."); return; }
+    const seasonNumber = selectedSeasonNumber;
+    savingRef.current = true;
+    setSavingProgress(true);
+    try {
+      const res = await fetch("/api/series-progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ seriesId: Number(seriesId), seasonNumber, episodeNumber, action }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message);
+      setProgress(data.progress);
+      setProgressError(false);
+      toast.success(action === "previous_seasons" ? "Previous seasons marked watched" :
+        action === "undo" ? "Episode progress updated" : `Watched through episode ${episodeNumber}`);
+    } catch (err) {
+      toast.error(err.message || "Could not save episode progress.");
+    } finally {
+      savingRef.current = false;
+      setSavingProgress(false);
+    }
+  }
+
 
   // Scroll to details section on selection
   useEffect(() => {
@@ -22,7 +87,9 @@ export default function SeasonsList({ seasons = [], seriesId }) {
   }, [selectedSeasonNumber, loading]);
 
   const handleSeasonClick = async (seasonNumber) => {
+    const requestId = ++requestRef.current;
     if (selectedSeasonNumber === seasonNumber) {
+      setLoading(false);
       // Toggle off
       setSelectedSeasonNumber(null);
       setSeasonDetails(null);
@@ -40,17 +107,17 @@ export default function SeasonsList({ seasons = [], seriesId }) {
         throw new Error(`HTTP error! status: ${res.status}`);
       }
       const data = await res.json();
+      if (requestId !== requestRef.current) return;
       if (data && data.success !== false) {
         setSeasonDetails(data);
       } else {
         setError("Failed to load season details.");
       }
     } catch (err) {
+      if (requestId !== requestRef.current) return;
       setError("An error occurred while loading episodes.");
       console.error(err);
-    } finally {
-      setLoading(false);
-    }
+    } finally { if (requestId === requestRef.current) setLoading(false); }
   };
 
   const activeSeason = seasons.find((s) => s.season_number === selectedSeasonNumber);
@@ -121,6 +188,11 @@ export default function SeasonsList({ seasons = [], seriesId }) {
                   </div>
                   <p className="text-xs text-amber-500 font-semibold mt-1">
                     {season.episode_count} Episodes
+                    {progress !== null && !progressError && (
+                      <span className="ml-2 text-emerald-400">
+                        · {Math.min(progress[season.season_number] || 0, season.episode_count)} watched
+                      </span>
+                    )}
                   </p>
                   {season.air_date && (
                     <p className="text-[11px] text-zinc-500 mt-1">
@@ -181,6 +253,8 @@ export default function SeasonsList({ seasons = [], seriesId }) {
 
             <button
               onClick={() => {
+                requestRef.current++;
+                setLoading(false);
                 setSelectedSeasonNumber(null);
                 setSeasonDetails(null);
               }}
@@ -258,9 +332,26 @@ export default function SeasonsList({ seasons = [], seriesId }) {
           {/* Episodes List */}
           {seasonDetails && seasonDetails.episodes && (
             <div className="space-y-6">
-              <h4 className="text-lg font-bold text-zinc-300 uppercase tracking-widest text-xs border-b border-zinc-900 pb-3">
-                Episodes
-              </h4>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-900 pb-3">
+                <div>
+                  <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-widest">Episodes</h4>
+                  {progress !== null && !progressError && (
+                    <p className="mt-1 text-xs font-medium text-emerald-400">
+                      {seasonDetails.episodes.filter(ep => ep.episode_number <= (progress[selectedSeasonNumber] || 0)).length} / {seasonDetails.episodes.length} watched
+                    </p>
+                  )}
+                </div>
+                {selectedSeasonNumber > 1 && (
+                  <button type="button" onClick={() => saveProgress("previous_seasons")}
+                    disabled={savingProgress || progress === null || progressError || seasons.filter(s => s.season_number > 0 && s.season_number < selectedSeasonNumber && s.episode_count > 0).every(s => (progress?.[s.season_number] || 0) >= s.episode_count)}
+                    className="rounded-lg border border-emerald-700/60 bg-emerald-950/30 px-3 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-900/50 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <span className="inline-flex items-center gap-1.5"><CheckCheck size={15} /> Mark previous seasons watched</span>
+                  </button>
+                )}
+              </div>
+              {progressError && <div className="text-xs text-amber-400">Could not load your progress. <button type="button" className="underline" onClick={() => setProgressReload(n => n + 1)}>Retry</button></div>}
+              {progress === null && !progressError && <p className="text-xs text-zinc-500">Loading episode progress…</p>}
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {seasonDetails.episodes.map((episode) => (
                   <div
@@ -310,6 +401,16 @@ export default function SeasonsList({ seasons = [], seriesId }) {
                           No description available.
                         </p>
                       )}
+                      <div className="pt-2">
+                        <button type="button"
+                          disabled={savingProgress || progress === null || progressError}
+                          onClick={() => saveProgress(episode.episode_number <= (progress?.[selectedSeasonNumber] || 0) ? "undo" : "mark", episode.episode_number)}
+                          aria-label={episode.episode_number <= (progress?.[selectedSeasonNumber] || 0) ? `Unwatch from episode ${episode.episode_number} onward` : `Mark watched through episode ${episode.episode_number}`}
+                          title={episode.episode_number <= (progress?.[selectedSeasonNumber] || 0) ? "Unwatch this and later episodes in this season" : "Mark this and all earlier episodes in this season watched"}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed ${episode.episode_number <= (progress?.[selectedSeasonNumber] || 0) ? "border-emerald-600/50 bg-emerald-950/50 text-emerald-300 hover:bg-emerald-900/60" : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-emerald-500/50 hover:text-emerald-300"}`}>
+                          {episode.episode_number <= (progress?.[selectedSeasonNumber] || 0) ? <><Check size={13} /> Watched <span className="text-emerald-400/70">· Undo</span></> : <><Circle size={13} /> Mark watched</>}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
