@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, memo } from "react";
 import { getYoutubeEmbedUrl } from "@/lib/trailers";
 
-const PLAYBACK_TIMEOUT_MS = 8000;
+const PLAYBACK_TIMEOUT_MS = 18000;
+const INITIAL_REVEAL_MS = 1000;
 let apiPromise;
 
 function loadYoutubeApi() {
@@ -27,19 +28,22 @@ function loadYoutubeApi() {
 
 export default memo(function HeroTrailer({
   slideIdx, videoKey, isCurrent, isCarouselPlaying, isMuted,
-  hasInteracted, onPlaying, onStopped, onError,
+  hasInteracted, onPlaying, onError,
 }) {
   const hostRef = useRef(null);
   const playerRef = useRef(null);
   const readyRef = useRef(false);
   const failedRef = useRef(false);
   const visibleRef = useRef(false);
+  const startedRef = useRef(false);
+  const revealTimerRef = useRef(null);
+  const mutedRetryRef = useRef(false);
   const [videoVisible, setVideoVisible] = useState(false);
-  const options = useRef({ isCurrent, isCarouselPlaying, isMuted, hasInteracted, onPlaying, onStopped, onError, slideIdx });
+  const options = useRef({ isCurrent, isCarouselPlaying, isMuted, hasInteracted, onPlaying, onError, slideIdx });
 
   useEffect(() => {
-    options.current = { isCurrent, isCarouselPlaying, isMuted, hasInteracted, onPlaying, onStopped, onError, slideIdx };
-  }, [isCurrent, isCarouselPlaying, isMuted, hasInteracted, onPlaying, onStopped, onError, slideIdx]);
+    options.current = { isCurrent, isCarouselPlaying, isMuted, hasInteracted, onPlaying, onError, slideIdx };
+  }, [isCurrent, isCarouselPlaying, isMuted, hasInteracted, onPlaying, onError, slideIdx]);
 
   function syncPlayer(player, settings) {
     if (settings.isCurrent && settings.isCarouselPlaying) {
@@ -60,10 +64,20 @@ export default memo(function HeroTrailer({
     readyRef.current = false;
     failedRef.current = false;
     visibleRef.current = false;
+    startedRef.current = false;
+    mutedRetryRef.current = false;
+
+    function cancelReveal() {
+      if (revealTimerRef.current !== null) {
+        clearTimeout(revealTimerRef.current);
+        revealTimerRef.current = null;
+      }
+    }
 
     function fail() {
       if (cancelled || failedRef.current) return;
       failedRef.current = true;
+      cancelReveal();
       visibleRef.current = false;
       setVideoVisible(false);
       options.current.onError?.(options.current.slideIdx, videoKey);
@@ -93,13 +107,13 @@ export default memo(function HeroTrailer({
           },
           onStateChange: ({ data, target }) => {
             if (cancelled || failedRef.current) return;
-            // The provider can display native playback overlays when the video
-            // is paused, ended, cued or buffering. Return to the poster instead.
             if (data !== 1) {
-              if (visibleRef.current) {
+              // A transient buffer must never mark a trailer unavailable or
+              // restart its carousel timer. Delay the initial reveal only.
+              cancelReveal();
+              if ((data === 0 || data === 2) && visibleRef.current) {
                 visibleRef.current = false;
                 setVideoVisible(false);
-                options.current.onStopped?.(options.current.slideIdx);
               }
               return;
             }
@@ -107,20 +121,39 @@ export default memo(function HeroTrailer({
               target.pauseVideo();
               return;
             }
-            if (!visibleRef.current) {
-              visibleRef.current = true;
-              setVideoVisible(true);
+            if (!startedRef.current) {
+              startedRef.current = true;
               options.current.onPlaying?.(options.current.slideIdx, videoKey);
+            }
+            if (!visibleRef.current && revealTimerRef.current === null) {
+              // Leave the movie backdrop in place briefly while the initial
+              // native player UI settles, then fade into actual video.
+              revealTimerRef.current = setTimeout(() => {
+                revealTimerRef.current = null;
+                if (cancelled || failedRef.current || !options.current.isCurrent ||
+                    !options.current.isCarouselPlaying || target.getPlayerState() !== 1) return;
+                visibleRef.current = true;
+                setVideoVisible(true);
+              }, INITIAL_REVEAL_MS);
             }
           },
           onError: fail,
-          onAutoplayBlocked: () => { if (options.current.isCurrent) fail(); },
+          onAutoplayBlocked: ({ target }) => {
+            if (cancelled || failedRef.current || !options.current.isCurrent ||
+                !options.current.isCarouselPlaying || mutedRetryRef.current) return;
+            // Browser autoplay policy can temporarily block unmuted startup.
+            // Retry muted and allow the startup timeout to decide fallback.
+            mutedRetryRef.current = true;
+            target.mute();
+            target.playVideo();
+          },
         },
       });
     }).catch(fail);
 
     return () => {
       cancelled = true;
+      cancelReveal();
       readyRef.current = false;
       playerRef.current = null;
       player?.destroy();
@@ -130,11 +163,16 @@ export default memo(function HeroTrailer({
 
   useEffect(() => {
     if (!isCurrent || !isCarouselPlaying) {
-      if (visibleRef.current) {
-        visibleRef.current = false;
-        options.current.onStopped?.(options.current.slideIdx);
+      if (revealTimerRef.current !== null) {
+        clearTimeout(revealTimerRef.current);
+        revealTimerRef.current = null;
       }
-      // Re-enter the trailer only after YouTube confirms playback.
+      visibleRef.current = false;
+      if (!isCurrent) {
+        startedRef.current = false;
+        mutedRetryRef.current = false;
+      }
+      // Only a user pause or changing slides hides the playing trailer.
       setVideoVisible(false);
     }
     if (readyRef.current && playerRef.current && !failedRef.current) {
@@ -145,7 +183,7 @@ export default memo(function HeroTrailer({
   useEffect(() => {
     if (!isCurrent || !isCarouselPlaying || videoVisible || failedRef.current) return;
     const timer = setTimeout(() => {
-      if (visibleRef.current || failedRef.current) return;
+      if (startedRef.current || failedRef.current) return;
       failedRef.current = true;
       onError?.(slideIdx, videoKey);
     }, PLAYBACK_TIMEOUT_MS);

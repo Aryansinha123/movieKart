@@ -172,9 +172,6 @@ export default function HeroCarousel() {
     []
   );
 
-  const handleVideoStopped = useCallback((idx) => {
-    setPlayingIdx((previous) => previous === idx ? null : previous);
-  }, []);
 
   const handleTrailerError = useCallback((idx, videoKey) => {
     setUnavailableTrailerKeys((previous) => new Set(previous).add(videoKey));
@@ -311,7 +308,6 @@ export default function HeroCarousel() {
                 isMuted={isMuted}
                 hasInteracted={hasInteracted}
                 onPlaying={handleVideoPlaying}
-                onStopped={handleVideoStopped}
               />
             );
           })}
