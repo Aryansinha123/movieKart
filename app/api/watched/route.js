@@ -40,6 +40,8 @@ export async function POST(req) {
       });
     }
 
+    // An explicit manual mark takes ownership of the watched status.
+    user.autoWatchedSeries = (user.autoWatchedSeries || []).filter((id) => id !== movieId);
     // Optional: if a movie is marked watched, remove from watchlist.
     user.watchlist = user.watchlist.filter((id) => id !== movieId);
 
@@ -94,6 +96,7 @@ export async function DELETE(req) {
 
     const user = await User.findById(userData.id);
     user.watchedMovies = (user.watchedMovies || []).filter((id) => id !== movieId);
+    user.autoWatchedSeries = (user.autoWatchedSeries || []).filter((id) => id !== movieId);
     await user.save();
 
     // Synchronize release tracking

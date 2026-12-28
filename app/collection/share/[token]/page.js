@@ -4,35 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import MovieCard from "@/components/movie/MovieCard";
-
-function SharedMovieCard({ movieId }) {
-  const [movie, setMovie] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetch(`/api/movies/${movieId}`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (data && data.id) {
-          setMovie(data);
-        }
-      })
-      .finally(() => setLoading(false));
-  }, [movieId]);
-
-  if (loading) {
-    return <div className="w-full h-[350px] bg-zinc-900 rounded-xl animate-pulse"></div>;
-  }
-  
-  if (!movie) return null;
-
-  return <MovieCard movie={movie} />;
-}
+import FloatingCollectionSearch from "@/components/collection/FloatingCollectionSearch";
+import { filterCollectionTitles } from "@/lib/filterCollectionTitles";
 
 export default function SharedCollectionPage() {
   const params = useParams();
   const token = typeof params?.token === "string" ? params.token : "";
   const [data, setData] = useState(null);
+  const [localQuery, setLocalQuery] = useState("");
   const [err, setErr] = useState("");
 
   useEffect(() => {
@@ -42,7 +21,14 @@ export default function SharedCollectionPage() {
         const res = await fetch(`/api/collections/shared/${token}`, { cache: "no-store" });
         const j = await res.json();
         if (!j.success) throw new Error(j.message || "Not found");
-        setData(j.collection);
+        const titles = await Promise.all((j.collection.movies || []).map(async (id) => {
+          try {
+            const response = await fetch(`/api/movies/${id}`);
+            const title = await response.json();
+            return response.ok && title?.id ? title : null;
+          } catch { return null; }
+        }));
+        setData({ ...j.collection, titles: titles.filter(Boolean) });
       } catch (e) {
         setErr(e.message || "Failed to load");
       }
@@ -75,9 +61,11 @@ export default function SharedCollectionPage() {
   }
 
   const owner = data.ownerId;
+  const matchingMovies = filterCollectionTitles(data.titles, localQuery);
 
   return (
-    <main className="min-h-screen bg-black text-white px-8 py-12 max-w-7xl mx-auto">
+    <main className="min-h-screen bg-black text-white px-8 py-12 pb-28 max-w-7xl mx-auto">
+      <FloatingCollectionSearch value={localQuery} onChange={setLocalQuery} />
       <div className="space-y-2 mb-10">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/20 text-purple-400 text-[10px] font-bold uppercase tracking-widest">
           Shared collection
@@ -97,15 +85,15 @@ export default function SharedCollectionPage() {
         </p>
       </div>
 
-      {data.movies?.length > 0 ? (
+      {matchingMovies.length > 0 ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
-          {(data.movies || []).map((id) => (
-            <SharedMovieCard key={id} movieId={id} />
+          {matchingMovies.map((movie) => (
+            <MovieCard key={movie.id} movie={movie} />
           ))}
         </div>
       ) : (
         <div className="p-20 border-2 border-dashed border-zinc-800 rounded-3xl text-center">
-          <p className="text-zinc-500 text-xl font-medium">This collection is currently empty.</p>
+          <p className="text-zinc-500 text-xl font-medium">{localQuery.trim() ? "No titles match your search." : "This collection is currently empty."}</p>
         </div>
       )}
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { validSeriesId, validSeason, validEpisode, progressKey, progressForSeries, previousSeasonUpdates } from "../lib/episode-progress.mjs";
+import { validSeriesId, validSeason, validEpisode, progressKey, progressForSeries, previousSeasonUpdates, isSeriesFinalEpisode } from "../lib/episode-progress.mjs";
 
 test("negative TV IDs only; no movie IDs or path injection", () => {
   assert.equal(validSeriesId(-123), true);
@@ -24,4 +24,15 @@ test("mark previous seasons excludes current, future and specials", () => {
   });
   assert.equal(previousSeasonUpdates(-123, 9, seasons), null);
   assert.deepEqual(previousSeasonUpdates(-123, 1, seasons), {});
+});
+
+test("only the final regular season's final episode completes a series", () => {
+  const seasons = [{season_number: 0, episode_count: 32},
+    {season_number: 1, episode_count: 8}, {season_number: 2, episode_count: 10},
+    {season_number: 3, episode_count: 0}];
+  assert.equal(isSeriesFinalEpisode(seasons, 2, 10), true);
+  assert.equal(isSeriesFinalEpisode(seasons, 1, 8), false);
+  assert.equal(isSeriesFinalEpisode(seasons, 2, 9), false);
+  assert.equal(isSeriesFinalEpisode(seasons, 0, 32), false);
+  assert.equal(isSeriesFinalEpisode(null, 2, 10), false);
 });

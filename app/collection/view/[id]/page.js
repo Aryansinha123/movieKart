@@ -16,8 +16,6 @@ import {
   ListOrdered,
   ImageIcon,
   MoreVertical,
-  Search,
-  X
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import CollectionCoverBanner from "@/components/collection/CollectionCoverBanner";
@@ -25,6 +23,7 @@ import WatchNowButton from "@/components/collection/WatchNowButton";
 import DraggableMovieList from "@/components/collection/DraggableMovieList";
 import CollectionEditModal from "@/components/collection/CollectionEditModal";
 import MovieCard from "@/components/movie/MovieCard";
+import FloatingCollectionSearch from "@/components/collection/FloatingCollectionSearch";
 import CollectionSearchBar from "@/components/collection/CollectionSearchBar";
 import AddMoviesModal from "@/components/collection/AddMoviesModal";
 import { getBannerGradient } from "@/lib/collectionConstants";
@@ -468,7 +467,7 @@ export default function CollectionViewPage() {
 
   const filteredMovies = (() => {
     const movies = collection.movies || [];
-    if (!debouncedLocalQuery.trim()) return movies;
+    if (reorderMode || !debouncedLocalQuery.trim()) return movies;
 
     const q = debouncedLocalQuery.trim();
     const qLower = q.toLowerCase();
@@ -479,6 +478,8 @@ export default function CollectionViewPage() {
     const fuse = new Fuse(movies, {
       keys: [
         { name: "title", weight: 0.5 },
+        { name: "name", weight: 0.5 },
+        { name: "original_name", weight: 0.3 },
         { name: "original_title", weight: 0.3 },
         { name: "genres.name", weight: 0.1 },
         { name: "release_date", weight: 0.1 }
@@ -493,9 +494,9 @@ export default function CollectionViewPage() {
     const fuseMap = new Map(fuseResults.map(res => [res.item.id, res]));
 
     const scored = movies.map(movie => {
-      const titleLower = (movie.title || "").toLowerCase().trim();
-      const cleanTitle = cleanString(movie.title);
-      const cleanOriginal = cleanString(movie.original_title);
+      const titleLower = (movie.title || movie.name || "").toLowerCase().trim();
+      const cleanTitle = cleanString(movie.title || movie.name);
+      const cleanOriginal = cleanString(movie.original_title || movie.original_name);
       
       const isExact = titleLower === qLower;
       const isStartsWith = titleLower.startsWith(qLower);
@@ -539,7 +540,7 @@ export default function CollectionViewPage() {
   })();
 
   return (
-    <main className="min-h-screen bg-black text-white pb-20">
+    <main className="min-h-screen bg-black text-white pb-28">
       <div className="relative h-[40vh] md:h-[50vh] overflow-hidden">
         <CollectionCoverBanner
           src={collection.bannerUrl}
@@ -796,29 +797,9 @@ export default function CollectionViewPage() {
         </div>
 
         {/* Sticky Search and Add Button Panel */}
-        <div className="sticky top-0 z-20 bg-black/95 backdrop-blur-md py-4 border-b border-zinc-800/80 mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="relative flex-1 max-w-2xl">
-            <span className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none text-zinc-500">
-              <Search size={16} />
-            </span>
-            <input
-              type="text"
-              placeholder="Search in this collection by title, year, or genre..."
-              value={localQuery}
-              onChange={(e) => setLocalQuery(e.target.value)}
-              className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-zinc-900 border border-zinc-850 text-white placeholder-zinc-500 outline-none focus:border-purple-500/50 focus:ring-4 focus:ring-purple-500/5 transition-all text-sm"
-            />
-            {localQuery && (
-              <button
-                onClick={() => setLocalQuery("")}
-                className="absolute inset-y-0 right-3.5 flex items-center text-zinc-500 hover:text-white"
-              >
-                <X size={16} />
-              </button>
-            )}
-          </div>
-
-          {canEdit && (
+        {!reorderMode && <FloatingCollectionSearch value={localQuery} onChange={setLocalQuery} />}
+          <div className="mb-8 flex justify-end">
+            {canEdit && (
             <button
               onClick={() => setAddModalOpen(true)}
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-semibold transition-all cursor-pointer shadow-lg shadow-purple-650/10"

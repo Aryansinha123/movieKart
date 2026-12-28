@@ -6,7 +6,7 @@ import { Check } from "lucide-react";
 import { useUserMovies } from "@/components/providers/UserProvider";
 
 export default function WatchedButton({ movieId, onSuccess, className, children }) {
-  const { watchedIds } = useUserMovies() || {};
+  const { watchedIds, refreshStats } = useUserMovies() || {};
   const [optimisticState, setOptimisticState] = useState(null);
 
   const isWatched =
@@ -42,7 +42,9 @@ export default function WatchedButton({ movieId, onSuccess, className, children 
         setOptimisticState(null);
         toast.error(data?.message || "Failed to update watched status.");
       } else {
-        window.dispatchEvent(new Event("user-stats-update"));
+        if (refreshStats) await refreshStats();
+        else window.dispatchEvent(new Event("user-stats-update"));
+        setOptimisticState(null);
       }
     } catch (err) {
       setOptimisticState(null);

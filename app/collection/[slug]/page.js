@@ -16,7 +16,6 @@ import {
   ListOrdered,
   ImageIcon,
   MoreVertical,
-  Search,
   X,
   Heart,
   Eye,
@@ -35,6 +34,8 @@ import WatchNowButton from "@/components/collection/WatchNowButton";
 import DraggableMovieList from "@/components/collection/DraggableMovieList";
 import CollectionEditModal from "@/components/collection/CollectionEditModal";
 import MovieCard from "@/components/movie/MovieCard";
+import FloatingCollectionSearch from "@/components/collection/FloatingCollectionSearch";
+import { filterCollectionTitles } from "@/lib/filterCollectionTitles";
 import CollectionSearchBar from "@/components/collection/CollectionSearchBar";
 import AddMoviesModal from "@/components/collection/AddMoviesModal";
 import SaveCuratedButton from "@/components/collection/SaveCuratedButton";
@@ -707,8 +708,9 @@ export default function UniversalCollectionPage() {
   if (isCurated) {
     const gradient = getBannerGradient(collection.bannerStyle);
     const canPersonalize = collection.saved && collection.canPersonalize;
+    const curatedMatches = filterCollectionTitles(collection.movies, localQuery);
     return (
-      <main className="min-h-screen bg-black text-white pb-20">
+      <main className="min-h-screen bg-black text-white pb-28">
         <div className="relative h-[45vh] md:h-[55vh] overflow-hidden">
           <CollectionCoverBanner
             src={collection.bannerUrl || collection.coverImage}
@@ -786,10 +788,10 @@ export default function UniversalCollectionPage() {
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
-            {collection.movies?.map((movie, idx) => (
-              <div key={`${movie.id}-${idx}`} className="relative">
+            {curatedMatches.map((movie) => (
+              <div key={`${movie.id}-${movie.orderIndex ?? (collection.movies || []).indexOf(movie)}`} className="relative">
                 <div className="absolute top-2 left-2 z-10 min-w-[1.5rem] h-6 px-1.5 rounded-full bg-black/70 backdrop-blur-sm text-[11px] font-bold text-white flex items-center justify-center border border-white/10">
-                  {idx + 1}
+                  {(movie.orderIndex ?? (collection.movies || []).indexOf(movie)) + 1}
                 </div>
                 {movie.watched && (
                   <div className="absolute top-2 right-2 z-10 p-1 rounded-full bg-green-500/90 text-black">
@@ -802,6 +804,8 @@ export default function UniversalCollectionPage() {
           </div>
         </section>
 
+        {!curatedMatches.length && <p className="py-8 text-center text-zinc-400">{localQuery.trim() ? "No titles match your search." : "This collection is empty."}</p>}
+        <FloatingCollectionSearch value={localQuery} onChange={setLocalQuery} />
         {/* Share Modal for Curated */}
         {shareOpen && renderShareModal()}
       </main>
@@ -820,7 +824,7 @@ export default function UniversalCollectionPage() {
 
   const filteredMovies = (() => {
     const movies = collection.movies || [];
-    if (!debouncedLocalQuery.trim()) return movies;
+    if (reorderMode || !debouncedLocalQuery.trim()) return movies;
 
     const q = debouncedLocalQuery.trim();
     const qLower = q.toLowerCase();
@@ -830,6 +834,8 @@ export default function UniversalCollectionPage() {
     const fuse = new Fuse(movies, {
       keys: [
         { name: "title", weight: 0.5 },
+        { name: "name", weight: 0.5 },
+        { name: "original_name", weight: 0.3 },
         { name: "original_title", weight: 0.3 },
         { name: "genres.name", weight: 0.1 },
         { name: "release_date", weight: 0.1 },
@@ -844,9 +850,9 @@ export default function UniversalCollectionPage() {
     const fuseMap = new Map(fuseResults.map((res) => [res.item.id, res]));
 
     const scored = movies.map((movie) => {
-      const titleLower = (movie.title || "").toLowerCase().trim();
-      const cleanTitle = cleanString(movie.title);
-      const cleanOriginal = cleanString(movie.original_title);
+      const titleLower = (movie.title || movie.name || "").toLowerCase().trim();
+      const cleanTitle = cleanString(movie.title || movie.name);
+      const cleanOriginal = cleanString(movie.original_title || movie.original_name);
 
       const isExact = titleLower === qLower;
       const isStartsWith = titleLower.startsWith(qLower);
@@ -994,7 +1000,7 @@ export default function UniversalCollectionPage() {
   }
 
   return (
-    <main className="min-h-screen bg-black text-white pb-20">
+    <main className="min-h-screen bg-black text-white pb-28">
       <div className="relative h-[42vh] md:h-[52vh] overflow-hidden">
         <CollectionCoverBanner
           src={collection.bannerUrl}
@@ -1255,28 +1261,8 @@ export default function UniversalCollectionPage() {
             </h2>
           </div>
 
-          <div className="sticky top-0 z-20 bg-black/95 backdrop-blur-md py-4 border-b border-zinc-800/80 mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div className="relative flex-1">
-              <span className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none text-zinc-500">
-                <Search size={16} />
-              </span>
-              <input
-                type="text"
-                placeholder="Search in this collection..."
-                value={localQuery}
-                onChange={(e) => setLocalQuery(e.target.value)}
-                className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-zinc-900 border border-zinc-850 text-white placeholder-zinc-500 outline-none focus:border-purple-500/50 focus:ring-4 focus:ring-purple-500/5 transition-all text-sm"
-              />
-              {localQuery && (
-                <button
-                  onClick={() => setLocalQuery("")}
-                  className="absolute inset-y-0 right-3.5 flex items-center text-zinc-500 hover:text-white"
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </div>
-
+          {!reorderMode && <FloatingCollectionSearch value={localQuery} onChange={setLocalQuery} />}
+          <div className="mb-8 flex justify-end">
             {canEdit && (
               <button
                 onClick={() => setAddModalOpen(true)}

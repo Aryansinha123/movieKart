@@ -21,6 +21,8 @@ import WatchNowButton from "@/components/collection/WatchNowButton";
 import DraggableMovieList from "@/components/collection/DraggableMovieList";
 import CollectionEditModal from "@/components/collection/CollectionEditModal";
 import MovieCard from "@/components/movie/MovieCard";
+import FloatingCollectionSearch from "@/components/collection/FloatingCollectionSearch";
+import { filterCollectionTitles } from "@/lib/filterCollectionTitles";
 import { useUserMovies } from "@/components/providers/UserProvider";
 import { getBannerGradient } from "@/lib/collectionConstants";
 
@@ -38,6 +40,7 @@ export default function CollectionDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
   const [addMovieId, setAddMovieId] = useState("");
+  const [localQuery, setLocalQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all"); // "all" | "watched" | "watchlist" | "favorite"
   const { watchedIds, watchlistIds, favoriteIds } = useUserMovies() || {};
 
@@ -185,8 +188,17 @@ export default function CollectionDetailPage() {
   const gradient = getBannerGradient(collection.bannerStyle);
   const canPersonalize = collection.saved && collection.canPersonalize;
 
+  const matchingMovies = filterCollectionTitles(collection.movies, localQuery).filter((movie) => {
+    const id = Number(movie.id);
+    if (statusFilter === "watched") return Boolean(movie.watched || watchedIds?.has(id));
+    if (statusFilter === "watchlist") return Boolean(watchlistIds?.has(id));
+    if (statusFilter === "favorite") return Boolean(favoriteIds?.has(id));
+    return true;
+  });
+
   return (
-    <main className="min-h-screen bg-black text-white pb-20">
+    <main className="min-h-screen bg-black text-white pb-28">
+      {!reorderMode && <FloatingCollectionSearch value={localQuery} onChange={setLocalQuery} />}
       <div className="relative min-h-[45vh] md:min-h-[55vh] pt-10 flex flex-col justify-end">
         <CollectionCoverBanner
           key={collection.bannerUrl || collection.coverImage}
@@ -377,15 +389,7 @@ export default function CollectionDetailPage() {
           />
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
-            {collection.movies
-              ?.filter((movie) => {
-                const id = Number(movie.id);
-                if (statusFilter === "watched") return Boolean(movie.watched || watchedIds?.has(id));
-                if (statusFilter === "watchlist") return Boolean(watchlistIds?.has(id));
-                if (statusFilter === "favorite") return Boolean(favoriteIds?.has(id));
-                return true;
-              })
-              .map((movie) => (
+            {matchingMovies.map((movie) => (
               <div key={`${movie.orderIndex}-${movie.id}`} className="relative">
                 <div className="absolute top-2 left-2 z-10 min-w-[1.5rem] h-6 px-1.5 rounded-full bg-black/70 backdrop-blur-sm text-[11px] font-bold text-white flex items-center justify-center border border-white/10">
                   {(movie.orderIndex ?? 0) + 1}
@@ -400,6 +404,7 @@ export default function CollectionDetailPage() {
             ))}
           </div>
         )}
+        {!reorderMode && !matchingMovies.length && <p className="py-8 text-center text-zinc-400">No titles match your search or filters.</p>}
       </section>
 
       {collection.plannedTitles?.length > 0 && (

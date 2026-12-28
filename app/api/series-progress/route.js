@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import User from "@/models/User";
+import Activity from "@/models/Activity";
+import { syncUserReleaseTracking } from "@/lib/releaseTracker";
 import { getUserFromToken } from "@/lib/getUser";
-import { validSeriesId, validSeason, validEpisode, progressKey, progressForSeries, previousSeasonUpdates } from "@/lib/episode-progress.mjs";
+import { validSeriesId, validSeason, validEpisode, progressKey, progressForSeries, previousSeasonUpdates, isSeriesFinalEpisode } from "@/lib/episode-progress.mjs";
 
 const fail = (message, status) => NextResponse.json({ success: false, message }, { status });
 
-function result(user, seriesId) {
+function result(user, seriesId, flags = {}) {
   if (!user) return fail("Account not found.", 404);
-  return NextResponse.json({ success: true, progress: progressForSeries(user.seriesEpisodeProgress, seriesId) },
+  return NextResponse.json({ success: true, progress: progressForSeries(user.seriesEpisodeProgress, seriesId), ...flags },
     { headers: { "Cache-Control": "private, no-store" } });
 }
 
@@ -50,6 +52,8 @@ export async function POST(req) {
   try {
     await connectDB();
     let update;
+    let finalEpisode = false;
+    let finalEpisodeNumber = null;
     let filter = { _id: account.id };
     if (action === "previous_seasons") {
       const show = await tmdb(Math.abs(seriesId));
@@ -63,6 +67,13 @@ export async function POST(req) {
       const season = await tmdb(`${Math.abs(seriesId)}/season/${seasonNumber}`);
       if (!season?.episodes?.some(ep => ep.episode_number === episodeNumber)) {
         return fail("Episode not found.", 404);
+      }
+      const lastEpisode = Math.max(...season.episodes.map(ep => ep.episode_number));
+      // Only an end-of-season mark (or an undo) can change series completion.
+      if (action === "undo" || episodeNumber === lastEpisode) {
+        const show = await tmdb(Math.abs(seriesId));
+        finalEpisode = isSeriesFinalEpisode(show?.seasons, seasonNumber, lastEpisode);
+        finalEpisodeNumber = lastEpisode;
       }
       const field = `seriesEpisodeProgress.${progressKey(seriesId, seasonNumber)}`;
       if (action === "mark") {
@@ -78,7 +89,38 @@ export async function POST(req) {
     if (!user && action === "undo") {
       return result(await User.findById(account.id).select("seriesEpisodeProgress").lean(), seriesId);
     }
-    return result(user, seriesId);
+    if (!user) return result(user, seriesId);
+    const flags = {};
+    if (finalEpisode) {
+      const field = `seriesEpisodeProgress.${progressKey(seriesId, seasonNumber)}`;
+      if (action === "mark" && episodeNumber === finalEpisodeNumber) {
+        const markedUser = await User.findOneAndUpdate(
+          { _id: account.id, [field]: { $gte: finalEpisodeNumber }, watchedMovies: { $ne: seriesId } },
+          { $addToSet: { watchedMovies: seriesId, autoWatchedSeries: seriesId }, $pull: { watchlist: seriesId } },
+          { new: true }
+        ).select("username avatar").lean();
+        if (markedUser) {
+          flags.autoMarkedWatched = true;
+          // Same account state and activity as the ordinary Watched button.
+          try {
+            await Activity.create({ userId: markedUser._id, username: markedUser.username,
+              userAvatar: markedUser.avatar || "", type: "watched_add", movieId: seriesId, meta: {} });
+          } catch (error) { console.error("Series completion activity failed", error); }
+          await syncUserReleaseTracking(markedUser._id);
+        }
+      } else if (action === "undo") {
+        const unmarkedUser = await User.findOneAndUpdate(
+          { _id: account.id, autoWatchedSeries: seriesId, [field]: { $lt: finalEpisodeNumber } },
+          { $pull: { watchedMovies: seriesId, autoWatchedSeries: seriesId } },
+          { new: true }
+        ).select("_id").lean();
+        if (unmarkedUser) {
+          flags.autoUnmarkedWatched = true;
+          await syncUserReleaseTracking(unmarkedUser._id);
+        }
+      }
+    }
+    return result(user, seriesId, flags);
   } catch {
     return fail("Could not save episode progress. Please try again.", 500);
   }

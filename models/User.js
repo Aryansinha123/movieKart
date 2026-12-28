@@ -41,6 +41,9 @@ const UserSchema = new mongoose.Schema(
       },
     ],
 
+    // Track automatic completion separately so undo never clears a manual Watched mark.
+    autoWatchedSeries: { type: [Number], default: [] },
+
     // TV-only cumulative checkpoint keyed by series and season.
     seriesEpisodeProgress: {
       type: Map,

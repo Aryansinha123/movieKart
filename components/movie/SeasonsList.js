@@ -68,7 +68,12 @@ export default function SeasonsList({ seasons = [], seriesId }) {
       if (!res.ok || !data.success) throw new Error(data.message);
       setProgress(data.progress);
       setProgressError(false);
-      toast.success(action === "previous_seasons" ? "Previous seasons marked watched" :
+      if (data.autoMarkedWatched || data.autoUnmarkedWatched) {
+        window.dispatchEvent(new Event("user-stats-update"));
+      }
+      toast.success(data.autoMarkedWatched ? "Series added to Watched!" :
+        data.autoUnmarkedWatched ? "Series removed from Watched" :
+        action === "previous_seasons" ? "Previous seasons marked watched" :
         action === "undo" ? "Episode progress updated" : `Watched through episode ${episodeNumber}`);
     } catch (err) {
       toast.error(err.message || "Could not save episode progress.");
