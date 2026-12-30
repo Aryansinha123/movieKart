@@ -688,6 +688,104 @@ function FriendsActivityFeed() {
   );
 }
 
+function ContinueWatching() {
+  const [items, setItems] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    let controller;
+    async function load() {
+      controller?.abort();
+      controller = new AbortController();
+      const token = getToken();
+      if (!token || token === "null" || token === "undefined") {
+        setItems([]);
+        return;
+      }
+      try {
+        const response = await fetch("/api/continue-watching", {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (active && getToken() === token) {
+          setItems(response.ok && data.success ? data.items || [] : []);
+        }
+      } catch (error) {
+        if (active && error.name !== "AbortError") setItems([]);
+      }
+    }
+
+    load();
+    window.addEventListener("focus", load);
+    window.addEventListener("user-stats-update", load);
+    return () => {
+      active = false;
+      controller?.abort();
+      window.removeEventListener("focus", load);
+      window.removeEventListener("user-stats-update", load);
+    };
+  }, []);
+
+  if (!items.length) return null;
+
+  return (
+    <section aria-label="Continue Watching">
+      <SectionHeader
+        icon={Clock}
+        title="Continue Watching"
+        subtitle="Pick up where you left off"
+        gradient="bg-gradient-to-br from-indigo-500 to-purple-500"
+      />
+      <div className="flex overflow-x-auto gap-4 pb-4 snap-x snap-mandatory">
+        {items.map((item) => {
+          const artwork = item.backdrop_path || item.poster_path;
+          const percent = Math.round((item.watchedEpisodes / item.totalEpisodes) * 100);
+          return (
+            <Link
+              key={item.id}
+              href={getMovieUrl(item.id, item.title)}
+              className="group w-[76vw] sm:w-[320px] max-w-[320px] flex-shrink-0 snap-start overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/60 hover:border-purple-500/50 transition-colors"
+              aria-label={`Continue ${item.title}, Season ${item.seasonNumber}, Episode ${item.episodeNumber}`}
+            >
+              <div className="relative aspect-video overflow-hidden bg-zinc-800">
+                {artwork ? (
+                  <Image
+                    src={`https://image.tmdb.org/t/p/w780${artwork}`}
+                    alt=""
+                    fill
+                    sizes="(max-width: 640px) 76vw, 320px"
+                    className="object-cover group-hover:scale-105 transition-transform"
+                  />
+                ) : (
+                  <Film className="absolute inset-0 m-auto text-zinc-500" size={40} />
+                )}
+              </div>
+              <div className="p-4 space-y-2">
+                <h3 className="font-semibold text-white break-words">{item.title}</h3>
+                <p className="text-sm font-medium text-purple-300">
+                  Next: Season {item.seasonNumber}, Episode {item.episodeNumber}
+                </p>
+                <div
+                  role="progressbar"
+                  aria-label="Episodes watched"
+                  aria-valuenow={item.watchedEpisodes}
+                  aria-valuemin={0}
+                  aria-valuemax={item.totalEpisodes}
+                  className="h-1.5 bg-zinc-700 rounded-full overflow-hidden"
+                >
+                  <div className="h-full bg-gradient-to-r from-indigo-500 to-purple-500" style={{ width: `${percent}%` }} />
+                </div>
+                <p className="text-xs text-zinc-400">{item.watchedEpisodes} of {item.totalEpisodes} episodes watched</p>
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 export default function HomeClient() {
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState("recommendations");
@@ -868,6 +966,7 @@ export default function HomeClient() {
               className="space-y-12 mt-8"
             >
               <SearchBar />
+              <ContinueWatching />
               
               {loading ? (
                 <div className="flex flex-col items-center justify-center py-20">

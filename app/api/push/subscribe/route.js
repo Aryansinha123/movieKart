@@ -13,6 +13,21 @@ export async function POST(req) {
     }
 
     const body = await req.json().catch(() => null);
+    // Check this browser's existing endpoint against the signed-in account.
+    // This is read-only: do not create a subscription or change user preferences.
+    if (body?.action === "status") {
+      if (typeof body.endpoint !== "string" || !body.endpoint || body.endpoint.length > 4096) {
+        return NextResponse.json({ success: false, message: "Invalid push endpoint." }, { status: 400 });
+      }
+      const [record, user] = await Promise.all([
+        PushSubscription.exists({ endpoint: body.endpoint, userId: userData.id }),
+        User.findById(userData.id).select("notificationPreferences.pushEnabled").lean(),
+      ]);
+      return NextResponse.json({
+        success: true,
+        subscribed: Boolean(record && user && user.notificationPreferences?.pushEnabled !== false),
+      }, { headers: { "Cache-Control": "private, no-store" } });
+    }
     if (!body?.subscription || !body.subscription.endpoint || !body.subscription.keys) {
       return NextResponse.json(
         { success: false, message: "Invalid push subscription object." },

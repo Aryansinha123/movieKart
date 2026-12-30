@@ -1,144 +1,182 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "react-hot-toast";
+import { getPushUnavailableReason, preparePushRegistration, withTimeout } from "@/lib/push-support.mjs";
 
 function urlBase64ToUint8Array(base64String) {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
+  const rawData = window.atob((base64String + padding).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(rawData, (character) => character.charCodeAt(0));
+}
+
+async function pushApi(method, body) {
+  const token = localStorage.getItem("token");
+  if (!token) throw new Error("Please log in to manage push notifications.");
+  const res = await withTimeout(fetch("/api/push/subscribe", {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  }), "Notification server did not respond. Please retry.");
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.success) throw new Error(data?.message || "Could not sync notification settings.");
+  return data;
 }
 
 export function usePushNotification() {
   const [permission, setPermission] = useState("default");
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [checking, setChecking] = useState(true);
+  const [unavailableReason, setUnavailableReason] = useState("");
+  const [setupError, setSetupError] = useState("");
+  const preparedRef = useRef(null);
+  const workingRef = useRef(false);
+  const checkIdRef = useRef(0);
 
-  useEffect(() => {
-    if (typeof window !== "undefined" && "Notification" in window) {
-      setPermission(Notification.permission);
-      checkExistingSubscription();
+  const refreshPushStatus = useCallback(async () => {
+    if (workingRef.current) return;
+    const checkId = ++checkIdRef.current;
+    setChecking(true);
+    setSetupError("");
+    preparedRef.current = null;
+    const reason = getPushUnavailableReason(window, navigator);
+    setUnavailableReason(reason);
+    const currentPermission = "Notification" in window ? Notification.permission : "default";
+    setPermission(currentPermission);
+    if (reason || currentPermission === "denied") {
+      setIsSubscribed(false);
+      setChecking(false);
+      return;
+    }
+    try {
+      // Prewarm registration and key so subscribing can run from a direct user click.
+      const [registration, response] = await Promise.all([
+        preparePushRegistration(navigator.serviceWorker),
+        withTimeout(fetch("/api/push/vapid-public-key", { cache: "no-store" }), "Notification configuration could not be loaded."),
+      ]);
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success || !data.publicKey) {
+        throw new Error(data?.message || "Push notifications are not configured on the server.");
+      }
+      const key = urlBase64ToUint8Array(data.publicKey);
+      const subscription = await registration.pushManager.getSubscription();
+      const status = subscription && currentPermission === "granted"
+        ? await pushApi("POST", { action: "status", endpoint: subscription.endpoint })
+        : { subscribed: false };
+      if (checkId !== checkIdRef.current) return;
+      preparedRef.current = { registration, key, subscription };
+      setIsSubscribed(status.subscribed === true);
+    } catch (err) {
+      if (checkId !== checkIdRef.current) return;
+      setIsSubscribed(false);
+      setSetupError(err.message || "Could not prepare push notifications. Please retry.");
+    } finally {
+      if (checkId === checkIdRef.current) setChecking(false);
     }
   }, []);
 
-  async function checkExistingSubscription() {
-    if ("serviceWorker" in navigator && "PushManager" in window) {
-      try {
-        const reg = await navigator.serviceWorker.ready;
-        const sub = await reg.pushManager.getSubscription();
-        setIsSubscribed(!!sub);
-      } catch (err) {
-        console.warn("[PushManager] Failed to check subscription:", err);
-      }
+  useEffect(() => {
+    let active = true;
+    let permissionStatus;
+    const onVisibility = () => { if (!document.hidden) refreshPushStatus(); };
+    const refresh = () => { if (active) refreshPushStatus(); };
+    Promise.resolve().then(refresh);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisibility);
+    // Update a previously blocked toggle after the user changes its permission.
+    if (navigator.permissions?.query) {
+      navigator.permissions.query({ name: "notifications" }).then((status) => {
+        if (!active) return;
+        permissionStatus = status;
+        status.addEventListener("change", refresh);
+      }).catch(() => {});
     }
-  }
-
-  async function registerSW() {
-    if ("serviceWorker" in navigator) {
-      try {
-        const reg = await navigator.serviceWorker.register("/sw.js");
-        return reg;
-      } catch (err) {
-        console.error("[PushManager] SW registration failed:", err);
-        throw err;
-      }
-    }
-    throw new Error("Service Workers not supported in this browser.");
-  }
+    return () => {
+      active = false;
+      checkIdRef.current++;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisibility);
+      permissionStatus?.removeEventListener("change", refresh);
+    };
+  }, [refreshPushStatus]);
 
   async function enablePush() {
+    if (workingRef.current) return false;
+    const reason = getPushUnavailableReason(window, navigator);
+    if (reason) { toast.error(reason); return false; }
+    if (!localStorage.getItem("token")) { toast.error("Please log in to enable push notifications."); return false; }
+    const prepared = preparedRef.current;
+    if (!prepared) {
+      toast.error("Notification setup is not ready. Retry when it finishes.");
+      return false;
+    }
+
+    workingRef.current = true;
+    checkIdRef.current++;
+    setLoading(true);
+    let subscription = prepared.subscription;
+    let newlyCreated = false;
     try {
-      setLoading(true);
-      if (!("Notification" in window)) {
-        toast.error("Browser notifications are not supported.");
-        return false;
-      }
-
-      const perm = await Notification.requestPermission();
+      // Only ask for permission in this explicitly clicked action.
+      const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
       setPermission(perm);
-
       if (perm !== "granted") {
-        toast.error("Notification permission denied.");
+        toast.error(perm === "denied" ? "Notification permission is blocked in your device or browser settings." : "Notification permission was not granted.");
         return false;
       }
-
-      const reg = await registerSW();
-      const res = await fetch("/api/push/vapid-public-key");
-      const data = await res.json();
-
-      if (!data.success || !data.publicKey) {
-        toast.error("VAPID public key not configured on server.");
-        return false;
+      if (!subscription) {
+        subscription = await prepared.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: prepared.key,
+        });
+        newlyCreated = true;
       }
-
-      const convertedKey = urlBase64ToUint8Array(data.publicKey);
-      const subscription = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: convertedKey,
-      });
-
-      const token = localStorage.getItem("token");
-      const subRes = await fetch("/api/push/subscribe", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ subscription }),
-      });
-
-      const subData = await subRes.json();
-      if (subData.success) {
-        setIsSubscribed(true);
-        toast.success("Push notifications enabled!");
-        return true;
-      } else {
-        toast.error(subData.message || "Failed to save subscription.");
-        return false;
-      }
+      await pushApi("POST", { subscription: subscription.toJSON() });
+      preparedRef.current = { ...prepared, subscription };
+      setIsSubscribed(true);
+      toast.success("Push notifications enabled on this device!");
+      return true;
     } catch (err) {
-      console.error("[PushManager] Enable push error:", err);
+      // Never leave a newly-created local subscription claiming to be enabled if the server save failed.
+      if (newlyCreated && subscription) {
+        try { await subscription.unsubscribe(); } catch {}
+        preparedRef.current = { ...prepared, subscription: null };
+      }
+      setIsSubscribed(false);
       toast.error(err.message || "Error enabling push notifications.");
       return false;
     } finally {
+      workingRef.current = false;
       setLoading(false);
+      setChecking(false);
     }
   }
 
   async function disablePush() {
+    if (workingRef.current) return false;
+    workingRef.current = true;
+    checkIdRef.current++;
+    setLoading(true);
     try {
-      setLoading(true);
-      if ("serviceWorker" in navigator) {
-        const reg = await navigator.serviceWorker.ready;
-        const sub = await reg.pushManager.getSubscription();
-        if (sub) {
-          await sub.unsubscribe();
-        }
+      const registration = await navigator.serviceWorker.getRegistration();
+      const subscription = await registration?.pushManager?.getSubscription();
+      if (subscription) {
+        // Send this device's endpoint only, never the account-wide delete.
+        await pushApi("DELETE", { endpoint: subscription.endpoint });
+        try { await subscription.unsubscribe(); } catch {}
       }
-
-      const token = localStorage.getItem("token");
-      await fetch("/api/push/subscribe", {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
+      if (preparedRef.current) preparedRef.current = { ...preparedRef.current, subscription: null };
       setIsSubscribed(false);
-      toast.success("Push notifications disabled.");
+      toast.success("Push notifications disabled on this device.");
       return true;
     } catch (err) {
-      console.error("[PushManager] Disable push error:", err);
-      toast.error("Error disabling push notifications.");
+      toast.error(err.message || "Error disabling push notifications.");
       return false;
     } finally {
+      workingRef.current = false;
       setLoading(false);
+      setChecking(false);
     }
   }
 
@@ -147,34 +185,24 @@ export function usePushNotification() {
       const token = localStorage.getItem("token");
       const res = await fetch("/api/push/test", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         toast.success(data.message || "Test notification sent!");
         return true;
-      } else {
-        toast.error(data.message || "Test push failed.");
-        return false;
       }
-    } catch (err) {
+      toast.error(data.message || "Test push failed.");
+      return false;
+    } catch {
       toast.error("Failed to trigger test push.");
       return false;
     }
   }
 
-  return {
-    permission,
-    isSubscribed,
-    loading,
-    enablePush,
-    disablePush,
-    sendTestPush,
-  };
+  return { permission, isSubscribed, loading, checking, unavailableReason, setupError,
+    enablePush, disablePush, sendTestPush, refreshPushStatus };
 }
 
 export default function PushNotificationRegister() {

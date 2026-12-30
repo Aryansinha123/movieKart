@@ -387,7 +387,14 @@ function NotificationPreferencesSection({
   isSaving,
   success,
 }) {
-  const { permission, isSubscribed, loading, enablePush, disablePush, sendTestPush } = usePushNotification();
+  const { permission, isSubscribed, loading, checking, unavailableReason, setupError,
+    enablePush, disablePush, sendTestPush, refreshPushStatus } = usePushNotification();
+
+  async function handleEnablePush() {
+    if (await enablePush()) {
+      setNotificationPreferences(prev => ({ ...prev, pushEnabled: true }));
+    }
+  }
 
   const handleToggle = (key) => {
     setNotificationPreferences((prev) => ({
@@ -434,7 +441,7 @@ function NotificationPreferencesSection({
               ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" 
               : "bg-amber-500/10 text-amber-400 border-amber-500/20"
           }`}>
-            {isSubscribed ? "Enabled" : permission === "denied" ? "Denied" : "Disabled"}
+            {checking ? "Checking..." : unavailableReason ? "Unavailable" : permission === "denied" ? "Denied" : isSubscribed ? "Enabled" : "Disabled"}
           </span>
         </div>
 
@@ -442,11 +449,11 @@ function NotificationPreferencesSection({
           {!isSubscribed ? (
             <button
               type="button"
-              onClick={enablePush}
-              disabled={loading || permission === "denied"}
+              onClick={handleEnablePush}
+              disabled={loading || checking || Boolean(unavailableReason) || Boolean(setupError) || permission === "denied"}
               className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer shadow-lg shadow-purple-600/20"
             >
-              {loading ? "Enabling..." : "Enable Push Notifications"}
+              {loading ? "Enabling..." : checking ? "Checking device..." : "Enable Push Notifications"}
             </button>
           ) : (
             <div className="w-full space-y-3">
@@ -457,7 +464,7 @@ function NotificationPreferencesSection({
                   disabled={loading}
                   className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-xs transition-all cursor-pointer"
                 >
-                  {loading ? "Disabling..." : "Disable Push"}
+                  {loading ? "Disabling..." : "Disable Push on This Device"}
                 </button>
               </div>
 
@@ -500,10 +507,17 @@ function NotificationPreferencesSection({
               </div>
             </div>
           )}
-          {permission === "denied" && (
-            <p className="text-xs text-red-400">
-              Notification permission is blocked in your browser settings. Please enable notifications for MovieKart in your browser to proceed.
+          {unavailableReason && <p className="text-xs text-amber-400 basis-full">{unavailableReason}</p>}
+          {!unavailableReason && permission === "denied" && (
+            <p className="text-xs text-red-400 basis-full">
+              Notification permission is blocked. Allow MovieKart notifications in your browser or device settings, then return here.
             </p>
+          )}
+          {!unavailableReason && permission !== "denied" && setupError && (
+            <div className="basis-full text-xs text-amber-400">
+              {setupError}{" "}
+              <button type="button" onClick={refreshPushStatus} disabled={checking || loading} className="underline font-semibold">Retry</button>
+            </div>
           )}
         </div>
       </div>
