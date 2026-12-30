@@ -443,8 +443,8 @@ export default function SeasonsList({ seasons = [], seriesId }) {
                         </div>
                       </div>
                       <div className="flex-1 min-w-0 space-y-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <h5 className="font-semibold text-sm text-white truncate">
+                        <div className="flex flex-col items-start justify-between gap-1 sm:flex-row sm:gap-2">
+                          <h5 className="min-w-0 max-w-full flex-1 font-semibold text-sm text-white whitespace-normal [overflow-wrap:anywhere]">
                             {episode.name}
                           </h5>
                           {episode.vote_average > 0 && (
