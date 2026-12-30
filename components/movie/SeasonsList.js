@@ -1,12 +1,62 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useId } from "react";
 import Image from "next/image";
 import { getImagePath } from "@/utils/imagePath";
 import { X, Calendar, Star, ChevronDown, ChevronUp, Check, CheckCheck, Circle } from "lucide-react";
 import Link from "next/link";
 import { toast } from "react-hot-toast";
 import { getPersonUrl } from "@/utils/slugify";
+
+function EpisodeOverview({ overview }) {
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const paragraphRef = useRef(null);
+  const overviewId = useId();
+
+  useEffect(() => {
+    const paragraph = paragraphRef.current;
+    if (!paragraph) return;
+
+    function measure() {
+      const lineHeight = Number.parseFloat(window.getComputedStyle(paragraph).lineHeight);
+      setOverflows(paragraph.scrollHeight > lineHeight * 3 + 1);
+    }
+
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(paragraph);
+    window.addEventListener("resize", measure);
+    const frame = requestAnimationFrame(measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      cancelAnimationFrame(frame);
+    };
+  }, [overview]);
+
+  return (
+    <div>
+      <p
+        id={overviewId}
+        ref={paragraphRef}
+        className={`text-xs text-zinc-400 leading-relaxed ${expanded ? "" : "max-h-[4.875em] overflow-hidden"}`}
+      >
+        {overview}
+      </p>
+      {overflows && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={overviewId}
+          onClick={() => setExpanded((value) => !value)}
+          className="mt-1 text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer"
+        >
+          {expanded ? "Show less" : "Read more"}
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function SeasonsList({ seasons = [], seriesId }) {
   const [selectedSeasonNumber, setSelectedSeasonNumber] = useState(null);
@@ -16,7 +66,7 @@ export default function SeasonsList({ seasons = [], seriesId }) {
   const detailsRef = useRef(null);
   const [progress, setProgress] = useState(null);
   const [progressError, setProgressError] = useState(false);
-  const [savingProgress, setSavingProgress] = useState(false);
+  const [savingProgress, setSavingProgress] = useState(null);
   const [progressReload, setProgressReload] = useState(0);
   const savingRef = useRef(false);
   const requestRef = useRef(0);
@@ -57,7 +107,7 @@ export default function SeasonsList({ seasons = [], seriesId }) {
     if (!token) { toast.error("Please log in to track episodes."); return; }
     const seasonNumber = selectedSeasonNumber;
     savingRef.current = true;
-    setSavingProgress(true);
+    setSavingProgress({ seasonNumber, episodeNumber, action });
     try {
       const res = await fetch("/api/series-progress", {
         method: "POST",
@@ -79,7 +129,7 @@ export default function SeasonsList({ seasons = [], seriesId }) {
       toast.error(err.message || "Could not save episode progress.");
     } finally {
       savingRef.current = false;
-      setSavingProgress(false);
+      setSavingProgress(null);
     }
   }
 
@@ -126,6 +176,12 @@ export default function SeasonsList({ seasons = [], seriesId }) {
   };
 
   const activeSeason = seasons.find((s) => s.season_number === selectedSeasonNumber);
+  const progressUnavailable = progress === null || progressError;
+  const previousSeasonsComplete = seasons
+    .filter(s => s.season_number > 0 && s.season_number < selectedSeasonNumber && s.episode_count > 0)
+    .every(s => (progress?.[s.season_number] || 0) >= s.episode_count);
+  const savingPreviousSeasons = savingProgress?.seasonNumber === selectedSeasonNumber &&
+    savingProgress?.action === "previous_seasons";
 
   const getCombinedCast = () => {
     if (!seasonDetails) return [];
@@ -348,9 +404,10 @@ export default function SeasonsList({ seasons = [], seriesId }) {
                 </div>
                 {selectedSeasonNumber > 1 && (
                   <button type="button" onClick={() => saveProgress("previous_seasons")}
-                    disabled={savingProgress || progress === null || progressError || seasons.filter(s => s.season_number > 0 && s.season_number < selectedSeasonNumber && s.episode_count > 0).every(s => (progress?.[s.season_number] || 0) >= s.episode_count)}
-                    className="rounded-lg border border-emerald-700/60 bg-emerald-950/30 px-3 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-900/50 disabled:opacity-50 disabled:cursor-not-allowed">
-                    <span className="inline-flex items-center gap-1.5"><CheckCheck size={15} /> Mark previous seasons watched</span>
+                    disabled={Boolean(savingProgress) || progressUnavailable || previousSeasonsComplete}
+                    aria-busy={savingPreviousSeasons}
+                    className={`rounded-lg border border-emerald-700/60 bg-emerald-950/30 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/50 disabled:cursor-not-allowed ${savingPreviousSeasons ? "animate-pulse opacity-50" : ""} ${progressUnavailable || previousSeasonsComplete ? "opacity-50" : ""}`}>
+                    <span className="inline-flex items-center gap-1.5"><CheckCheck size={15} /> {savingPreviousSeasons ? "Saving..." : "Mark previous seasons watched"}</span>
                   </button>
                 )}
               </div>
@@ -358,67 +415,71 @@ export default function SeasonsList({ seasons = [], seriesId }) {
               {progress === null && !progressError && <p className="text-xs text-zinc-500">Loading episode progress…</p>}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {seasonDetails.episodes.map((episode) => (
-                  <div
-                    key={episode.id}
-                    className="flex gap-4 p-4 rounded-xl border border-zinc-900 bg-zinc-900/20 hover:border-zinc-805 hover:bg-zinc-900/40 transition-colors"
-                  >
-                    <div className="relative w-28 aspect-video shrink-0 rounded-lg overflow-hidden border border-zinc-850 bg-zinc-950">
-                      {episode.still_path ? (
-                        <Image
-                          src={getImagePath(episode.still_path)}
-                          alt={episode.name}
-                          fill
-                          sizes="112px"
-                          className="object-cover"
-                        />
-                      ) : (
-                        <div className="absolute inset-0 flex items-center justify-center text-zinc-700 bg-zinc-900 text-[10px] font-bold">
-                          No Image
-                        </div>
-                      )}
-                      <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/80 backdrop-blur border border-zinc-800 text-[10px] font-bold text-zinc-300">
-                        EP {episode.episode_number}
-                      </div>
-                    </div>
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <h5 className="font-semibold text-sm text-white truncate">
-                          {episode.name}
-                        </h5>
-                        {episode.vote_average > 0 && (
-                          <span className="flex items-center gap-0.5 text-amber-500 text-xs font-bold shrink-0">
-                            <Star size={10} fill="currentColor" /> {episode.vote_average.toFixed(1)}
-                          </span>
+                {seasonDetails.episodes.map((episode) => {
+                  const watched = episode.episode_number <= (progress?.[selectedSeasonNumber] || 0);
+                  const isSavingEpisode = savingProgress?.seasonNumber === selectedSeasonNumber &&
+                    savingProgress?.episodeNumber === episode.episode_number;
+                  return (
+                    <div
+                      key={episode.id}
+                      className="flex items-start gap-4 p-4 rounded-xl border border-zinc-900 bg-zinc-900/20 hover:border-zinc-805 hover:bg-zinc-900/40 transition-colors"
+                    >
+                      <div className="relative w-28 aspect-video shrink-0 rounded-lg overflow-hidden border border-zinc-850 bg-zinc-950">
+                        {episode.still_path ? (
+                          <Image
+                            src={getImagePath(episode.still_path)}
+                            alt={episode.name}
+                            fill
+                            sizes="112px"
+                            className="object-cover"
+                          />
+                        ) : (
+                          <div className="absolute inset-0 flex items-center justify-center text-zinc-700 bg-zinc-900 text-[10px] font-bold">
+                            No Image
+                          </div>
                         )}
+                        <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/80 backdrop-blur border border-zinc-800 text-[10px] font-bold text-zinc-300">
+                          EP {episode.episode_number}
+                        </div>
                       </div>
-                      {episode.air_date && (
-                        <p className="text-[10px] text-zinc-500">
-                          Aired: {new Date(episode.air_date).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}
-                        </p>
-                      )}
-                      {episode.overview ? (
-                        <p className="text-xs text-zinc-400 line-clamp-3 leading-relaxed">
-                          {episode.overview}
-                        </p>
-                      ) : (
-                        <p className="text-xs text-zinc-600 italic">
-                          No description available.
-                        </p>
-                      )}
-                      <div className="pt-2">
-                        <button type="button"
-                          disabled={savingProgress || progress === null || progressError}
-                          onClick={() => saveProgress(episode.episode_number <= (progress?.[selectedSeasonNumber] || 0) ? "undo" : "mark", episode.episode_number)}
-                          aria-label={episode.episode_number <= (progress?.[selectedSeasonNumber] || 0) ? `Unwatch from episode ${episode.episode_number} onward` : `Mark watched through episode ${episode.episode_number}`}
-                          title={episode.episode_number <= (progress?.[selectedSeasonNumber] || 0) ? "Unwatch this and later episodes in this season" : "Mark this and all earlier episodes in this season watched"}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed ${episode.episode_number <= (progress?.[selectedSeasonNumber] || 0) ? "border-emerald-600/50 bg-emerald-950/50 text-emerald-300 hover:bg-emerald-900/60" : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-emerald-500/50 hover:text-emerald-300"}`}>
-                          {episode.episode_number <= (progress?.[selectedSeasonNumber] || 0) ? <><Check size={13} /> Watched <span className="text-emerald-400/70">· Undo</span></> : <><Circle size={13} /> Mark watched</>}
-                        </button>
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <h5 className="font-semibold text-sm text-white truncate">
+                            {episode.name}
+                          </h5>
+                          {episode.vote_average > 0 && (
+                            <span className="flex items-center gap-0.5 text-amber-500 text-xs font-bold shrink-0">
+                              <Star size={10} fill="currentColor" /> {episode.vote_average.toFixed(1)}
+                            </span>
+                          )}
+                        </div>
+                        {episode.air_date && (
+                          <p className="text-[10px] text-zinc-500">
+                            Aired: {new Date(episode.air_date).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}
+                          </p>
+                        )}
+                        {episode.overview ? (
+                          <EpisodeOverview overview={episode.overview} />
+                        ) : (
+                          <p className="text-xs text-zinc-600 italic">
+                            No description available.
+                          </p>
+                        )}
+                        <div className="pt-2">
+                          <button type="button"
+                            disabled={Boolean(savingProgress) || progressUnavailable}
+                            aria-busy={isSavingEpisode}
+                            onClick={() => saveProgress(watched ? "undo" : "mark", episode.episode_number)}
+                            aria-label={watched ? `Unwatch from episode ${episode.episode_number} onward` : `Mark watched through episode ${episode.episode_number}`}
+                            title={watched ? "Unwatch this and later episodes in this season" : "Mark this and all earlier episodes in this season watched"}
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold active:scale-95 disabled:cursor-not-allowed ${isSavingEpisode ? "animate-pulse opacity-50" : ""} ${progressUnavailable ? "opacity-50" : ""} ${watched ? "border-emerald-600/50 bg-emerald-950/50 text-emerald-300 hover:bg-emerald-900/60" : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-emerald-500/50 hover:text-emerald-300"}`}>
+                            {isSavingEpisode ? "Saving..." : watched ? <><Check size={13} /> Watched <span className="text-emerald-400/70">· Undo</span></> : <><Circle size={13} /> Mark watched</>}
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
