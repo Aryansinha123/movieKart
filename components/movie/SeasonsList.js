@@ -7,48 +7,24 @@ import { X, Calendar, Star, ChevronDown, ChevronUp, Check, CheckCheck, Circle } 
 import Link from "next/link";
 import { toast } from "react-hot-toast";
 import { getPersonUrl } from "@/utils/slugify";
+import { episodeOverviewPreview } from "@/lib/episode-overview.mjs";
 
 function EpisodeOverview({ overview }) {
   const [expanded, setExpanded] = useState(false);
-  const [overflows, setOverflows] = useState(false);
-  const paragraphRef = useRef(null);
   const overviewId = useId();
-
-  useEffect(() => {
-    const paragraph = paragraphRef.current;
-    if (!paragraph) return;
-
-    function measure() {
-      const lineHeight = Number.parseFloat(window.getComputedStyle(paragraph).lineHeight);
-      setOverflows(paragraph.scrollHeight > lineHeight * 3 + 1);
-    }
-
-    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
-    observer?.observe(paragraph);
-    window.addEventListener("resize", measure);
-    const frame = requestAnimationFrame(measure);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", measure);
-      cancelAnimationFrame(frame);
-    };
-  }, [overview]);
+  const { fullText, preview, truncated } = episodeOverviewPreview(overview);
 
   return (
     <div>
-      <p
-        id={overviewId}
-        ref={paragraphRef}
-        className={`text-xs text-zinc-400 leading-relaxed ${expanded ? "" : "max-h-[4.875em] overflow-hidden"}`}
-      >
-        {overview}
+      <p id={overviewId} className="text-xs text-zinc-400 leading-relaxed whitespace-normal [overflow-wrap:anywhere]">
+        {expanded ? fullText : preview}
       </p>
-      {overflows && (
+      {truncated && (
         <button
           type="button"
           aria-expanded={expanded}
           aria-controls={overviewId}
-          onClick={() => setExpanded((value) => !value)}
+          onClick={() => setExpanded(value => !value)}
           className="mt-1 text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer"
         >
           {expanded ? "Show less" : "Read more"}

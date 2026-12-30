@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startedSeriesIds, continueWatchingProgress } from "../lib/continue-watching.mjs";
+import { startedSeriesIds, continueWatchingProgress, legacyWatchedContinuation } from "../lib/continue-watching.mjs";
 
 const seasons = [
   { season_number: 0, episode_count: 5 },
@@ -47,4 +47,39 @@ test("caps stale checkpoint counts to actual season lengths", () => {
   assert.deepEqual(continueWatchingProgress({ tv1_s1: 99, tv1_s2: 2 }, -1, seasons), {
     seasonNumber: 2, episodeNumber: 3, watchedEpisodes: 12, totalEpisodes: 18,
   });
+});
+const datedSeasons = [
+  { season_number: 0, episode_count: 3, air_date: "2025-01-01" },
+  { season_number: 1, episode_count: 8, air_date: "2024-02-01" },
+  { season_number: 2, episode_count: 8, air_date: "2025-07-01" },
+  { season_number: 3, episode_count: 8, air_date: "2027-02-01" },
+  { season_number: 4, episode_count: 8, air_date: null },
+];
+const today = "2026-12-30";
+
+test("legacy watched TV IDs become candidates without episode marks", () => {
+  assert.deepEqual(startedSeriesIds({}, [-4], [-1, -4, 5, -1]), [-1]);
+});
+test("legacy whole-series mark before season premiere resumes at newly released season", () => {
+  assert.deepEqual(legacyWatchedContinuation({}, -1, datedSeasons, "2025-01-15", today), {
+    seasonNumber: 2, episodeNumber: 1, watchedEpisodes: null, totalEpisodes: null, legacy: true,
+  });
+});
+test("legacy entry with newer explicit progress resumes after that checkpoint", () => {
+  assert.deepEqual(legacyWatchedContinuation({ tv1_s2: 3 }, -1, datedSeasons, "2025-01-15", today), {
+    seasonNumber: 2, episodeNumber: 4, watchedEpisodes: null, totalEpisodes: null, legacy: true,
+  });
+});
+test("does not resurrect completed legacy entries or future/unconfirmed seasons", () => {
+  assert.equal(legacyWatchedContinuation({}, -1, datedSeasons, "2025-08-01", today), null);
+  assert.equal(legacyWatchedContinuation({ tv1_s2: 8 }, -1, datedSeasons, "2025-01-15", today), null);
+  assert.equal(legacyWatchedContinuation({}, -1, datedSeasons, null, today), null);
+  assert.equal(legacyWatchedContinuation({}, -1, datedSeasons, "2023-01-01", today), null);
+  assert.equal(legacyWatchedContinuation({}, -1, datedSeasons, "2025-07-01", today), null);
+});
+test("previous automatically completed checkpoint resumes at new aired season only", () => {
+  assert.deepEqual(continueWatchingProgress({ tv1_s1: 8 }, -1, datedSeasons, today), {
+    seasonNumber: 2, episodeNumber: 1, watchedEpisodes: 8, totalEpisodes: 16,
+  });
+  assert.equal(continueWatchingProgress({ tv1_s1: 8, tv1_s2: 8 }, -1, datedSeasons, today), null);
 });

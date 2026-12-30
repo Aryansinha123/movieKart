@@ -741,7 +741,7 @@ function ContinueWatching() {
       <div className="flex overflow-x-auto gap-4 pb-4 snap-x snap-mandatory">
         {items.map((item) => {
           const artwork = item.backdrop_path || item.poster_path;
-          const percent = Math.round((item.watchedEpisodes / item.totalEpisodes) * 100);
+          const percent = item.legacy ? null : Math.round((item.watchedEpisodes / item.totalEpisodes) * 100);
           return (
             <Link
               key={item.id}
@@ -767,6 +767,9 @@ function ContinueWatching() {
                 <p className="text-sm font-medium text-purple-300">
                   Next: Season {item.seasonNumber}, Episode {item.episodeNumber}
                 </p>
+                {item.legacy ? (
+                  <p className="text-xs text-zinc-400">New season released since your last watched mark</p>
+                ) : (<>
                 <div
                   role="progressbar"
                   aria-label="Episodes watched"
@@ -778,6 +781,7 @@ function ContinueWatching() {
                   <div className="h-full bg-gradient-to-r from-indigo-500 to-purple-500" style={{ width: `${percent}%` }} />
                 </div>
                 <p className="text-xs text-zinc-400">{item.watchedEpisodes} of {item.totalEpisodes} episodes watched</p>
+                </>)}
               </div>
             </Link>
           );

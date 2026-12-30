@@ -3,7 +3,8 @@ import { connectDB } from "@/lib/mongodb";
 import { getUserFromToken } from "@/lib/getUser";
 import { tmdbRequest, mapTmdbResult } from "@/lib/tmdb";
 import User from "@/models/User";
-import { startedSeriesIds, continueWatchingProgress } from "@/lib/continue-watching.mjs";
+import Activity from "@/models/Activity";
+import { startedSeriesIds, continueWatchingProgress, legacyWatchedContinuation } from "@/lib/continue-watching.mjs";
 
 const respond = (body, status = 200) => NextResponse.json(body, {
   status,
@@ -16,20 +17,33 @@ export async function GET(req) {
   try {
     await connectDB();
     const user = await User.findById(account.id)
-      .select("seriesEpisodeProgress watchedMovies notInterested").lean();
+      .select("seriesEpisodeProgress watchedMovies autoWatchedSeries notInterested").lean();
     if (!user) return respond({ success: false, message: "Account not found." }, 404);
     const progress = user.seriesEpisodeProgress;
-    const ids = startedSeriesIds(progress, [
-      ...(user.watchedMovies || []),
-      ...(user.notInterested || []).map(entry => entry.movieId),
-    ]);
+    const watched = new Set((user.watchedMovies || []).filter(id => Number.isSafeInteger(id) && id < 0));
+    const autoWatched = new Set(user.autoWatchedSeries || []);
+    const ids = startedSeriesIds(
+      progress,
+      (user.notInterested || []).map(entry => entry.movieId),
+      [...watched],
+    );
+    // The release tracker's baseline evolves automatically; it cannot establish what the user watched.
+    // Instead use the latest explicit whole-series mark as a historical cutoff for legacy entries.
+    const manualIds = ids.filter(id => watched.has(id) && !autoWatched.has(id));
+    const marks = manualIds.length ? await Activity.aggregate([
+      { $match: { userId: user._id, type: "watched_add", movieId: { $in: manualIds } } },
+      { $group: { _id: "$movieId", watchedAt: { $max: "$createdAt" } } },
+    ]) : [];
+    const markedAt = new Map(marks.map(mark => [mark._id, mark.watchedAt]));
     const items = [];
     for (let i = 0; i < ids.length && items.length < 12; i += 5) {
       const batch = await Promise.all(ids.slice(i, i + 5).map(async seriesId => {
         const response = await tmdbRequest(`/tv/${Math.abs(seriesId)}`);
         if (!response.ok) return null;
         const series = await response.json();
-        const checkpoint = continueWatchingProgress(progress, seriesId, series.seasons);
+        const checkpoint = watched.has(seriesId) && !autoWatched.has(seriesId)
+          ? legacyWatchedContinuation(progress, seriesId, series.seasons, markedAt.get(seriesId))
+          : continueWatchingProgress(progress, seriesId, series.seasons);
         if (!checkpoint) return null;
         const mapped = mapTmdbResult({ ...series, media_type: "tv" });
         return {

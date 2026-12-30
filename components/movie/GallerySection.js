@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
+import { gallerySwipeDirection, isVerticalMotion } from "@/lib/gallery-swipe.mjs";
 import { 
   X, 
   ChevronLeft, 
@@ -22,6 +23,7 @@ export default function GallerySection({ backdrops, movieTitle }) {
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const dragStart = useRef({ x: 0, y: 0 });
+  const touchGesture = useRef(null);
   const containerRef = useRef(null);
   const imageRef = useRef(null);
 
@@ -140,19 +142,54 @@ export default function GallerySection({ backdrops, movieTitle }) {
     handleMove(e.clientX, e.clientY);
   };
 
-  // Touch drag handlers
+  // A single-finger swipe changes photos at normal zoom. Zoomed images keep panning.
+  // Any extra finger or cancellation discards the gesture so pinch/scroll never navigate.
+  const cancelTouch = () => {
+    touchGesture.current = null;
+    handleEnd();
+  };
+
   const onTouchStart = (e) => {
-    if (e.touches.length === 1) {
-      const touch = e.touches[0];
-      handleStart(touch.clientX, touch.clientY);
+    if (e.touches.length !== 1) {
+      cancelTouch();
+      return;
     }
+    const touch = e.touches[0];
+    touchGesture.current = {
+      identifier: touch.identifier,
+      x: touch.clientX,
+      y: touch.clientY,
+      navigation: scale <= 1,
+      verticalLocked: false,
+    };
+    if (scale > 1) handleStart(touch.clientX, touch.clientY);
   };
 
   const onTouchMove = (e) => {
-    if (e.touches.length === 1) {
-      const touch = e.touches[0];
-      handleMove(touch.clientX, touch.clientY);
+    const gesture = touchGesture.current;
+    if (!gesture) return;
+    if (e.touches.length !== 1 || e.touches[0].identifier !== gesture.identifier) {
+      cancelTouch();
+      return;
     }
+    const touch = e.touches[0];
+    if (!gesture.navigation) {
+      handleMove(touch.clientX, touch.clientY);
+      return;
+    }
+    if (isVerticalMotion(touch.clientX - gesture.x, touch.clientY - gesture.y)) {
+      gesture.verticalLocked = true;
+    }
+  };
+
+  const onTouchEnd = (e) => {
+    const gesture = touchGesture.current;
+    const touch = gesture && Array.from(e.changedTouches).find(t => t.identifier === gesture.identifier);
+    cancelTouch();
+    if (!gesture || !touch || e.touches.length !== 0 || !gesture.navigation || scale > 1 || backdrops.length < 2) return;
+    const direction = gallerySwipeDirection(touch.clientX - gesture.x, touch.clientY - gesture.y, gesture.verticalLocked);
+    if (direction === "next") handleNext();
+    else if (direction === "previous") handlePrev();
   };
 
   return (
@@ -273,7 +310,8 @@ export default function GallerySection({ backdrops, movieTitle }) {
             onMouseUp={handleEnd}
             onMouseLeave={handleEnd}
             onTouchMove={onTouchMove}
-            onTouchEnd={handleEnd}
+            onTouchEnd={onTouchEnd}
+            onTouchCancel={cancelTouch}
           >
             {/* Prev Arrow */}
             <button
@@ -289,6 +327,7 @@ export default function GallerySection({ backdrops, movieTitle }) {
               className="relative w-full h-full max-w-[90vw] max-h-[70vh] flex items-center justify-center"
               onMouseDown={onMouseDown}
               onTouchStart={onTouchStart}
+              style={{ touchAction: scale > 1 ? "pinch-zoom" : "pan-y pinch-zoom" }}
             >
               <img
                 ref={imageRef}
