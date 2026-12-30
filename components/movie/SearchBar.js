@@ -23,7 +23,7 @@ export default function SearchBar() {
   const resultsRef = useRef(null);
   const panelRef = useRef(null);
   const inputRef = useRef(null);
-  useSearchPopup(focused, panelRef, containerRef, setFocused);
+  useSearchPopup(focused, panelRef, containerRef, setFocused, true);
 
   const { notInterestedIds } = useUserMovies() || { notInterestedIds: new Set() };
   const { recentSearches, addSearch } = useRecentSearches();
@@ -201,7 +201,7 @@ export default function SearchBar() {
 
         {/* Focused suggestions dropdown */}
         {focused && (
-          <div ref={panelRef} className="movie-search-popup custom-scrollbar absolute top-full left-0 right-0 mt-2 bg-zinc-950/95 border border-zinc-850 rounded-2xl shadow-2xl shadow-black/90 backdrop-blur-xl z-[100] p-5 space-y-4">
+          <div ref={panelRef} className="movie-search-popup custom-scrollbar home-search-popup absolute top-full left-0 right-0 mt-2 bg-zinc-950/95 border border-zinc-850 rounded-2xl shadow-2xl shadow-black/90 backdrop-blur-xl z-[100] p-5 space-y-4">
             
             {/* Case 1: Empty or short query -> Show Recent searches + popular searches */}
             {!showSuggestions && (

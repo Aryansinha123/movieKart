@@ -1,37 +1,66 @@
 "use client";
 
 import { useLayoutEffect } from "react";
+import { blocksPopupScroll, searchPopupLayout } from "@/lib/search-popup.mjs";
 
-let openPopups = 0;
-
-// Size the popup to the visible viewport, including the mobile keyboard,
-// and hold the page scroll lock until every search popup has closed.
-export default function useSearchPopup(open, panelRef, anchorRef, setOpen) {
+// Observe the visible viewport, but never change document overflow or scroll
+// position. Normal page gestures remain independent from popup gestures.
+// The inline home popup may open upward when the mobile keyboard leaves
+// insufficient room below it; the navbar popup stays below the navbar.
+export default function useSearchPopup(open, panelRef, anchorRef, setOpen, allowAbove = false) {
   useLayoutEffect(() => {
-    if (!open || !panelRef.current) return;
+    if (!open || !panelRef.current || !anchorRef.current) return;
     const panel = panelRef.current;
+    const anchor = anchorRef.current;
     const viewport = window.visualViewport;
-    const visibleBottom = () => viewport
-      ? viewport.offsetTop + viewport.height
-      : window.innerHeight;
 
     const fitPanel = () => {
-      const available = Math.max(0, Math.floor(visibleBottom() - panel.getBoundingClientRect().top - 12));
-      panel.style.setProperty("--search-popup-available-height", `${available}px`);
+      const rect = anchor.getBoundingClientRect();
+      const visible = { top: viewport?.offsetTop ?? 0, height: viewport?.height ?? window.innerHeight };
+      // Navbar can have fixed/absolute placement, so use its actual top.
+      const { placement, maxHeight } = searchPopupLayout(rect, visible, {
+        allowAbove,
+        belowTop: allowAbove ? rect.bottom + 8 : panel.getBoundingClientRect().top,
+      });
+      panel.dataset.searchPlacement = placement;
+      panel.style.setProperty("--search-popup-available-height", `${maxHeight}px`);
     };
 
-    // When the home search sits near the bottom, give its dropdown room before
-    // locking scrolling. The navbar search is already at the top of the page.
-    if (visibleBottom() - panel.getBoundingClientRect().top < 160) {
-      anchorRef.current?.scrollIntoView({ block: "center", behavior: "instant" });
+    function containWheel(e) {
+      if (e.cancelable && !e.ctrlKey && blocksPopupScroll(panel, e.deltaY)) e.preventDefault();
     }
-    openPopups++;
-    document.documentElement.classList.add("movie-search-open");
+    let touch = null;
+    function trackTouch(e) {
+      touch = e.touches.length === 1
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
+        : null;
+    }
+    function containTouch(e) {
+      if (!touch || e.touches.length !== 1) {
+        touch = null;
+        return;
+      }
+      const next = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      const deltaY = touch.y - next.y;
+      const deltaX = touch.x - next.x;
+      touch = next;
+      if (e.cancelable && Math.abs(deltaY) > Math.abs(deltaX) && blocksPopupScroll(panel, deltaY)) {
+        e.preventDefault();
+      }
+    }
+    function resetTouch() { touch = null; }
+
     fitPanel();
     const frame = requestAnimationFrame(fitPanel);
     window.addEventListener("resize", fitPanel);
+    window.addEventListener("scroll", fitPanel, { passive: true });
     viewport?.addEventListener("resize", fitPanel);
     viewport?.addEventListener("scroll", fitPanel);
+    panel.addEventListener("wheel", containWheel, { passive: false });
+    panel.addEventListener("touchstart", trackTouch, { passive: true });
+    panel.addEventListener("touchmove", containTouch, { passive: false });
+    panel.addEventListener("touchend", resetTouch);
+    panel.addEventListener("touchcancel", resetTouch);
 
     function closeOnEscape(e) {
       if (e.key === "Escape") setOpen(false);
@@ -41,11 +70,15 @@ export default function useSearchPopup(open, panelRef, anchorRef, setOpen) {
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", fitPanel);
+      window.removeEventListener("scroll", fitPanel);
       viewport?.removeEventListener("resize", fitPanel);
       viewport?.removeEventListener("scroll", fitPanel);
+      panel.removeEventListener("wheel", containWheel);
+      panel.removeEventListener("touchstart", trackTouch);
+      panel.removeEventListener("touchmove", containTouch);
+      panel.removeEventListener("touchend", resetTouch);
+      panel.removeEventListener("touchcancel", resetTouch);
       document.removeEventListener("keydown", closeOnEscape);
-      openPopups--;
-      if (!openPopups) document.documentElement.classList.remove("movie-search-open");
     };
-  }, [open, panelRef, anchorRef, setOpen]);
+  }, [open, panelRef, anchorRef, setOpen, allowAbove]);
 }
