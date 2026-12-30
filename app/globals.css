@@ -196,3 +196,19 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .holiday-snowfall { display: none; }
 }
+
+/* Search results should scroll independently of the underlying page. */
+html.movie-search-open,
+html.movie-search-open body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.movie-search-popup {
+  max-height: min(500px, var(--search-popup-available-height, calc(100dvh - 5rem)));
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y pinch-zoom;
+  -webkit-overflow-scrolling: touch;
+}

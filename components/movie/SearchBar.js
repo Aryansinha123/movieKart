@@ -9,6 +9,7 @@ import MovieCard from "./MovieCard";
 import { useUserMovies } from "../providers/UserProvider";
 import { useRecentSearches } from "@/components/providers/RecentSearchesProvider";
 import RecentSearchesPanel from "./RecentSearchesPanel";
+import useSearchPopup from "./useSearchPopup";
 import { getMovieUrl, getPersonUrl } from "@/utils/slugify";
 
 export default function SearchBar() {
@@ -20,6 +21,9 @@ export default function SearchBar() {
   const [loading, setLoading] = useState(false);
   const containerRef = useRef(null);
   const resultsRef = useRef(null);
+  const panelRef = useRef(null);
+  const inputRef = useRef(null);
+  useSearchPopup(focused, panelRef, containerRef, setFocused);
 
   const { notInterestedIds } = useUserMovies() || { notInterestedIds: new Set() };
   const { recentSearches, addSearch } = useRecentSearches();
@@ -155,6 +159,7 @@ export default function SearchBar() {
           <Search size={20} />
         </div>
         <input
+          ref={inputRef}
           type="text"
           placeholder="Search movies, shows, actors, or character names..."
           value={query}
@@ -173,7 +178,22 @@ export default function SearchBar() {
               setMovies([]);
               setCollections([]);
             }}
-            className="absolute inset-y-0 right-4 flex items-center text-zinc-500 hover:text-white"
+            aria-label="Clear search"
+            className="absolute inset-y-0 right-4 hidden lg:flex items-center text-zinc-500 hover:text-white"
+          >
+            <X size={20} />
+          </button>
+        )}
+
+        {focused && (
+          <button
+            type="button"
+            aria-label="Close search"
+            onClick={() => {
+              setFocused(false);
+              inputRef.current?.blur();
+            }}
+            className="absolute inset-y-0 right-4 flex lg:hidden items-center text-zinc-500 hover:text-white"
           >
             <X size={20} />
           </button>
@@ -181,7 +201,7 @@ export default function SearchBar() {
 
         {/* Focused suggestions dropdown */}
         {focused && (
-          <div className="absolute top-full left-0 right-0 mt-2 bg-zinc-950/95 border border-zinc-850 rounded-2xl shadow-2xl shadow-black/90 backdrop-blur-xl overflow-hidden z-[100] p-5 space-y-4 max-h-[500px] overflow-y-auto scrollbar-thin">
+          <div ref={panelRef} className="movie-search-popup custom-scrollbar absolute top-full left-0 right-0 mt-2 bg-zinc-950/95 border border-zinc-850 rounded-2xl shadow-2xl shadow-black/90 backdrop-blur-xl z-[100] p-5 space-y-4">
             
             {/* Case 1: Empty or short query -> Show Recent searches + popular searches */}
             {!showSuggestions && (
@@ -217,7 +237,7 @@ export default function SearchBar() {
                 {visibleMovies.length > 0 && (
                   <div className="space-y-2">
                     <h4 className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Suggested Movies & Shows</h4>
-                    <div className="grid gap-2 max-h-[290px] overflow-y-auto scrollbar-thin pr-1">
+                    <div className="grid gap-2 pr-1">
                       {visibleMovies.map((m) => (
                         <button
                           key={m.id}

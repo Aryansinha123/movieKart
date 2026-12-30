@@ -8,6 +8,7 @@ import Link from "next/link";
 import { toast } from "react-hot-toast";
 import { getPersonUrl } from "@/utils/slugify";
 import { episodeOverviewPreview } from "@/lib/episode-overview.mjs";
+import ExpandableSeriesDescription from "./ExpandableSeriesDescription";
 
 function EpisodeOverview({ overview }) {
   const [expanded, setExpanded] = useState(false);
@@ -190,19 +191,20 @@ export default function SeasonsList({ seasons = [], seriesId }) {
             const isSelected = selectedSeasonNumber === season.season_number;
             return (
               <div key={season.id} className={`min-w-0 ${isSelected ? "col-span-full space-y-3" : "h-full"}`}>
-                <button
+                <div className={`rounded-xl border transition-all duration-300 group ${
+                  isSelected
+                    ? "border-cyan-500 bg-cyan-950/20 shadow-lg shadow-cyan-500/10"
+                    : "h-full border-zinc-850 bg-zinc-900/30 hover:border-zinc-700 hover:bg-zinc-900/50 hover:scale-[1.02]"
+                }`}>
+                  <button
                   ref={isSelected ? selectedHeaderRef : null}
                   id={`${seasonPanelId}-heading-${season.season_number}`}
                   type="button"
                   aria-expanded={isSelected}
                   aria-controls={isSelected ? `${seasonPanelId}-panel-${season.season_number}` : undefined}
                   onClick={() => handleSeasonClick(season.season_number)}
-                  className={`flex w-full gap-4 rounded-xl border p-4 text-left transition-all duration-300 group cursor-pointer ${
-                  isSelected
-                    ? "border-cyan-500 bg-cyan-950/20 shadow-lg shadow-cyan-500/10"
-                    : "h-full border-zinc-850 bg-zinc-900/30 hover:border-zinc-700 hover:bg-zinc-900/50 hover:scale-[1.02]"
-                }`}
-              >
+                  className="flex w-full gap-4 rounded-xl p-4 text-left cursor-pointer"
+                  >
                   <div className="relative w-20 h-28 shrink-0 rounded-lg overflow-hidden border border-zinc-800 bg-zinc-950">
                     {season.poster_path ? (
                       <Image
@@ -242,13 +244,17 @@ export default function SeasonsList({ seasons = [], seriesId }) {
                         Aired: {new Date(season.air_date).toLocaleDateString("en-US", { year: "numeric", month: "short" })}
                       </p>
                     )}
-                    {season.overview && (
-                      <p className="text-xs text-zinc-400 mt-2 line-clamp-2 leading-relaxed">
-                        {season.overview}
-                      </p>
-                    )}
                   </div>
-                </button>
+                  </button>
+                  {!isSelected && season.overview && (
+                    <ExpandableSeriesDescription
+                      overview={season.overview}
+                      limit={150}
+                      className="px-4 pb-4 text-left"
+                      textClassName="text-xs text-zinc-400"
+                    />
+                  )}
+                </div>
                 {/* Details stay inside the selected season, directly below its header. */}
                 {isSelected && (
                   <div
@@ -284,9 +290,9 @@ export default function SeasonsList({ seasons = [], seriesId }) {
                               </span>
                             )}
                           </div>
-                          {seasonDetails?.overview && (
-                            <p className="text-sm text-zinc-400 max-w-3xl leading-relaxed mt-2">
-                              {seasonDetails.overview}
+                          {(seasonDetails?.overview || activeSeason?.overview) && (
+                            <p className="text-sm text-zinc-400 max-w-3xl leading-relaxed mt-2 whitespace-pre-line [overflow-wrap:anywhere]">
+                              {seasonDetails?.overview || activeSeason?.overview}
                             </p>
                           )}
                         </div>

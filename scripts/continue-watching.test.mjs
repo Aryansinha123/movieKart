@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startedSeriesIds, continueWatchingProgress, legacyWatchedContinuation } from "../lib/continue-watching.mjs";
+import { startedSeriesIds, continueWatchingProgress, legacyWatchedContinuation, resumeSeries } from "../lib/continue-watching.mjs";
 
 const seasons = [
   { season_number: 0, episode_count: 5 },
@@ -82,4 +82,20 @@ test("previous automatically completed checkpoint resumes at new aired season on
     seasonNumber: 2, episodeNumber: 1, watchedEpisodes: 8, totalEpisodes: 16,
   });
   assert.equal(continueWatchingProgress({ tv1_s1: 8, tv1_s2: 8 }, -1, datedSeasons, today), null);
+});test("manual watched mark does not hide an explicitly started partial season released before the mark", () => {
+  const tvd = Array.from({ length: 8 }, (_, i) => ({
+    season_number: i + 1, episode_count: 22, air_date: `${2009 + i}-10-01`,
+  }));
+  assert.deepEqual(resumeSeries({ tv1_s6: 8 }, -1, tvd, {
+    manualWatched: true, watchedAt: "2026-09-01", today,
+  }), { seasonNumber: 6, episodeNumber: 9, watchedEpisodes: 8, totalEpisodes: 176 });
+  assert.equal(resumeSeries({ tv1_s8: 22 }, -1, tvd, {
+    manualWatched: true, watchedAt: "2026-09-01", today,
+  }), null);
+});
+
+test("manual watched partial progress survives missing historical activity; legacy rules remain intact", () => {
+  assert.equal(resumeSeries({ tv1_s2: 3 }, -1, datedSeasons, { manualWatched: true, today }).episodeNumber, 4);
+  assert.equal(resumeSeries({}, -1, datedSeasons, { manualWatched: true, watchedAt: "2025-01-15", today }).seasonNumber, 2);
+  assert.equal(resumeSeries({ tv1_s1: 8 }, -1, datedSeasons, { manualWatched: true, watchedAt: "2025-08-01", today }), null);
 });

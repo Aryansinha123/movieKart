@@ -2,12 +2,13 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Film, User, Clock, Library, Music } from "lucide-react";
+import { Search, Film, User, Clock, Library, Music, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { getMovieUrl, getPersonUrl } from "@/utils/slugify";
 import { useRecentSearches } from "@/components/providers/RecentSearchesProvider";
 import RecentSearchesPanel from "@/components/movie/RecentSearchesPanel";
+import useSearchPopup from "@/components/movie/useSearchPopup";
 
 export default function MovieSearch() {
   const router = useRouter();
@@ -22,6 +23,9 @@ export default function MovieSearch() {
   const [placeholder, setPlaceholder] = useState("Search movies...");
   const containerRef = useRef(null);
   const debounceRef = useRef(null);
+  const panelRef = useRef(null);
+  const inputRef = useRef(null);
+  useSearchPopup(open, panelRef, containerRef, setOpen);
 
   // Typewriter animated placeholder
   useEffect(() => {
@@ -178,6 +182,7 @@ export default function MovieSearch() {
       <div className="flex items-center gap-2 bg-zinc-800/80 border border-zinc-700 rounded-lg px-3 py-1.5 focus-within:border-cyan-500/50 focus-within:ring-1 focus-within:ring-cyan-500/25 transition-all">
         <Search size={14} className="text-zinc-500 flex-shrink-0" />
         <input
+          ref={inputRef}
           type="text"
           value={query}
           onChange={(e) => {
@@ -191,8 +196,21 @@ export default function MovieSearch() {
             }
           }}
           placeholder={placeholder}
-          className="bg-transparent text-sm text-white placeholder-zinc-500 outline-none w-36 focus:w-48 transition-all duration-300"
+          className="bg-transparent text-sm text-white placeholder-zinc-500 outline-none min-w-0 w-24 focus:w-28 sm:w-36 lg:focus:w-48 transition-all duration-300"
         />
+        {open && (
+          <button
+            type="button"
+            aria-label="Close search"
+            onClick={() => {
+              setOpen(false);
+              inputRef.current?.blur();
+            }}
+            className="lg:hidden flex items-center justify-center text-zinc-400 hover:text-white shrink-0 p-1"
+          >
+            <X size={16} />
+          </button>
+        )}
         {loading && (
           <div className="w-3.5 h-3.5 border-2 border-zinc-600 border-t-cyan-500 rounded-full animate-spin flex-shrink-0" />
         )}
@@ -200,7 +218,7 @@ export default function MovieSearch() {
 
       {/* Dropdown Overlay */}
       {open && (
-        <div className="fixed inset-x-4 top-16 sm:inset-x-auto sm:absolute sm:top-full sm:right-0 md:left-0 sm:mt-2 w-auto sm:w-screen sm:max-w-[400px] bg-zinc-950/95 border border-zinc-850 rounded-2xl shadow-2xl shadow-black/90 backdrop-blur-xl overflow-hidden z-[100] p-4 space-y-4">
+        <div ref={panelRef} className="movie-search-popup custom-scrollbar fixed inset-x-4 top-16 lg:inset-x-auto lg:absolute lg:top-full lg:right-0 lg:mt-2 w-auto lg:w-screen lg:max-w-[400px] bg-zinc-950/95 border border-zinc-850 rounded-2xl shadow-2xl shadow-black/90 backdrop-blur-xl z-[100] p-4 space-y-4">
           
           {/* Case 1: Empty Search Input (or < 2 characters typed) -> Show Recent & Popular Searches */}
           {!showSuggestions && (
@@ -236,7 +254,7 @@ export default function MovieSearch() {
               {results.length > 0 && (
                 <div className="space-y-2">
                   <h4 className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Movies & Shows</h4>
-                  <div className="grid gap-1.5 max-h-[290px] overflow-y-auto scrollbar-thin pr-1">
+                  <div className="grid gap-1.5 pr-1">
                     {results.map((m) => (
                       <button
                         key={m.id}

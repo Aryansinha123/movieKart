@@ -16,6 +16,7 @@ import { getPersonUrl, getMovieUrl, slugify, parseMovieSlug } from "@/utils/slug
 import Recommendations from "@/components/movie/Recommendations";
 import SeasonsList from "@/components/movie/SeasonsList";
 import ExpandableOverview from "@/components/movie/ExpandableOverview";
+import ExpandableSeriesDescription from "@/components/movie/ExpandableSeriesDescription";
 import Breadcrumbs from "@/components/movie/Breadcrumbs";
 import ScrollToCastButton from "@/components/movie/ScrollToCastButton";
 import { SITE_URL, SITE_NAME } from "@/lib/seo.config";
@@ -524,7 +525,11 @@ export default async function MoviePage({ params }) {
               </p>
             )}
 
-            <ExpandableOverview overview={movie.overview} />
+            {movie.media_type === "tv" ? (
+              <ExpandableSeriesDescription overview={movie.overview} className="mt-4 max-w-2xl" />
+            ) : (
+              <ExpandableOverview overview={movie.overview} />
+            )}
 
             {/* Director / Creator links */}
             {movie.media_type === "tv" && movie.created_by?.length > 0 ? (

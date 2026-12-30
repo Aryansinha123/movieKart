@@ -4,7 +4,7 @@ import { getUserFromToken } from "@/lib/getUser";
 import { tmdbRequest, mapTmdbResult } from "@/lib/tmdb";
 import User from "@/models/User";
 import Activity from "@/models/Activity";
-import { startedSeriesIds, continueWatchingProgress, legacyWatchedContinuation } from "@/lib/continue-watching.mjs";
+import { startedSeriesIds, resumeSeries } from "@/lib/continue-watching.mjs";
 
 const respond = (body, status = 200) => NextResponse.json(body, {
   status,
@@ -41,9 +41,10 @@ export async function GET(req) {
         const response = await tmdbRequest(`/tv/${Math.abs(seriesId)}`);
         if (!response.ok) return null;
         const series = await response.json();
-        const checkpoint = watched.has(seriesId) && !autoWatched.has(seriesId)
-          ? legacyWatchedContinuation(progress, seriesId, series.seasons, markedAt.get(seriesId))
-          : continueWatchingProgress(progress, seriesId, series.seasons);
+        const checkpoint = resumeSeries(progress, seriesId, series.seasons, {
+          manualWatched: watched.has(seriesId) && !autoWatched.has(seriesId),
+          watchedAt: markedAt.get(seriesId),
+        });
         if (!checkpoint) return null;
         const mapped = mapTmdbResult({ ...series, media_type: "tv" });
         return {

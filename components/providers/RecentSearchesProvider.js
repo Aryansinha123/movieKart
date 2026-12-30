@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { visibleRecentSearches } from "@/lib/recent-searches.mjs";
 
 const RecentSearchesContext = createContext();
 
@@ -178,7 +179,7 @@ export function RecentSearchesProvider({ children }) {
 
   return (
     <RecentSearchesContext.Provider value={{
-      recentSearches,
+      recentSearches: visibleRecentSearches(recentSearches),
       isLoaded,
       addSearch,
       removeSearch,
