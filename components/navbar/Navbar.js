@@ -9,6 +9,7 @@ import Image from "next/image";
 import UserSearch from "@/components/navbar/UserSearch";
 import MovieSearch from "@/components/navbar/MovieSearch";
 import { usePushNotification } from "@/components/notifications/PushNotificationManager";
+import { NOTIFICATION_POLL_INTERVAL_MS, PANEL_REFRESH_MIN_AGE_MS, startVisiblePolling } from "@/lib/visible-polling.mjs";
 
 function getUserFromToken(token) {
   if (!token) return null;
@@ -39,6 +40,9 @@ export default function Navbar() {
   const dropdownRef = useRef(null);
   const mobileMenuRef = useRef(null);
   const notificationsRef = useRef(null);
+  const notificationPollerRef = useRef(null);
+  const notificationVersionRef = useRef(0);
+  const notificationUserId = user?.id || user?._id;
 
   // Prevent background scrolling when mobile hamburger menu is open
   useEffect(() => {
@@ -60,19 +64,6 @@ export default function Navbar() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  async function loadNotifications() {
-    const token = localStorage.getItem("token");
-    if (!token) return;
-    try {
-      const res = await fetch("/api/notifications", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (data.success) {
-        setNotifications(data.notifications || []);
-      }
-    } catch (e) {}
-  }
 
   useEffect(() => {
     let cancelled = false;
@@ -116,12 +107,34 @@ export default function Navbar() {
   }, []);
 
   useEffect(() => {
-    if (user) {
-      loadNotifications();
-      const interval = setInterval(loadNotifications, 15000);
-      return () => clearInterval(interval);
+    setNotifications([]);
+    if (!notificationUserId) return;
+    const poller = startVisiblePolling(async (signal) => {
+      const token = localStorage.getItem("token");
+      if (getUserFromToken(token)?.id !== notificationUserId) return;
+      const version = notificationVersionRef.current;
+      const res = await fetch("/api/notifications", {
+        headers: { Authorization: `Bearer ${token}` },
+        signal,
+      });
+      const data = await res.json();
+      if (!signal.aborted && localStorage.getItem("token") === token &&
+          version === notificationVersionRef.current && data.success) {
+        setNotifications(data.notifications || []);
+      }
+    }, { intervalMs: NOTIFICATION_POLL_INTERVAL_MS });
+    notificationPollerRef.current = poller;
+    return () => {
+      poller.stop();
+      notificationPollerRef.current = null;
+    };
+  }, [notificationUserId]);
+
+  useEffect(() => {
+    if (notificationsOpen || (mobileMenuOpen && mobileNotifOpen)) {
+      notificationPollerRef.current?.refresh(PANEL_REFRESH_MIN_AGE_MS);
     }
-  }, [user]);
+  }, [notificationsOpen, mobileMenuOpen, mobileNotifOpen]);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -159,6 +172,8 @@ export default function Navbar() {
         },
         body: JSON.stringify({}),
       });
+      if (localStorage.getItem("token") !== token) return;
+      notificationVersionRef.current++;
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     } catch (e) {}
   }
@@ -172,7 +187,8 @@ export default function Navbar() {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
-      if (data.success) {
+      if (data.success && localStorage.getItem("token") === token) {
+        notificationVersionRef.current++;
         setNotifications([]);
       }
     } catch (e) {}
@@ -190,6 +206,8 @@ export default function Navbar() {
         },
         body: JSON.stringify({ notificationIds: [n._id] }),
       });
+      if (localStorage.getItem("token") !== token) return;
+      notificationVersionRef.current++;
       setNotifications((prev) =>
         prev.map((item) => (item._id === n._id ? { ...item, read: true } : item))
       );

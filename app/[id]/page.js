@@ -7,37 +7,16 @@ import PersonFilmography from "@/components/profile/PersonFilmography";
 import FavoriteActorButton from "@/components/people/FavoriteActorButton";
 import { mapTmdbResult } from "@/lib/tmdb";
 
-export const dynamic = "force-dynamic";
+import { fetchPublicTmdb } from "@/lib/tmdb-public-cache.mjs";
 
-async function fetchWithRetry(url, init, { retries = 2, timeoutMs = 8000 } = {}) {
-  let lastError;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(url, { ...init, signal: controller.signal });
-      clearTimeout(timeoutId);
-      return res;
-    } catch (err) {
-      clearTimeout(timeoutId);
-      lastError = err;
-      if (attempt === retries) break;
-      await new Promise((r) => setTimeout(r, 250 * 2 ** attempt));
-    }
-  }
-  throw lastError;
-}
+// Keep rendering dynamic so an upstream outage never caches a false not-found page.
+// Each public TMDB fetch has its own explicit revalidation period.
+export const revalidate = 0;
 
 async function getPerson(id) {
   if (!process.env.TMDB_API_KEY) return null;
   try {
-    const res = await fetchWithRetry(`https://api.themoviedb.org/3/person/${id}`, {
-      headers: {
-        Authorization: `Bearer ${process.env.TMDB_API_KEY}`,
-        accept: "application/json",
-      },
-      cache: "no-store",
-    });
+    const res = await fetchPublicTmdb(`/person/${id}`, { retries: 2, timeoutMs: 8000 });
     if (!res.ok) return null;
     return await res.json();
   } catch (err) {
@@ -49,13 +28,7 @@ async function getPerson(id) {
 async function getCredits(id) {
   if (!process.env.TMDB_API_KEY) return null;
   try {
-    const res = await fetchWithRetry(`https://api.themoviedb.org/3/person/${id}/combined_credits`, {
-      headers: {
-        Authorization: `Bearer ${process.env.TMDB_API_KEY}`,
-        accept: "application/json",
-      },
-      cache: "no-store",
-    });
+    const res = await fetchPublicTmdb(`/person/${id}/combined_credits`, { retries: 2, timeoutMs: 8000 });
     if (!res.ok) return null;
     return await res.json();
   } catch (err) {
@@ -68,13 +41,7 @@ async function getPersonIdByName(nameSlug) {
   if (!process.env.TMDB_API_KEY) return null;
   try {
     const query = nameSlug.replace(/-/g, " ");
-    const res = await fetchWithRetry(`https://api.themoviedb.org/3/search/person?query=${encodeURIComponent(query)}`, {
-      headers: {
-        Authorization: `Bearer ${process.env.TMDB_API_KEY}`,
-        accept: "application/json",
-      },
-      cache: "no-store",
-    });
+    const res = await fetchPublicTmdb(`/search/person?query=${encodeURIComponent(query)}`, { retries: 2, timeoutMs: 8000 });
     if (!res.ok) return null;
     const data = await res.json();
     if (data.results && data.results.length > 0) {

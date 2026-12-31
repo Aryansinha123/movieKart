@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { uniqueCreditCandidates } from "@/lib/search-suggestions.mjs";
 import { 
   searchMovies, 
   mapTmdbResult, 
@@ -18,7 +19,9 @@ export async function GET(req) {
     const queryLower = query.toLowerCase();
 
     // 1. Initial Search (Multi-Search)
-    const data = await searchMovies(query);
+    const [data, personData, trendingRes] = await Promise.all([
+      searchMovies(query), searchPeople(query), tmdbRequest("/trending/all/day"),
+    ]);
     const results = data.results || [];
 
     const expandedResults = [];
@@ -76,44 +79,26 @@ export async function GET(req) {
     }
 
     // 1.5. Person Search Layer (Actors & Directors)
-    const personData = await searchPeople(query);
     const people = personData.results || [];
     const topPeople = people.slice(0, 3);
 
-    const peopleCredits = await Promise.all(
+    const peopleCreditsPromise = Promise.all(
       topPeople.map(async (person, index) => {
         const credits = await fetchPersonCredits(person.id);
         return { person, credits, index };
       })
     );
 
-    for (const { person, credits, index } of peopleCredits) {
-      if (Array.isArray(credits.crew)) {
-        credits.crew.forEach(item => {
-          if (item.job === "Director") {
-            addResult(item, "director", person.name, null, index);
-          }
-        });
-      }
-      if (Array.isArray(credits.cast)) {
-        credits.cast.forEach(item => {
-          addResult(item, "actor", person.name, null, index);
-        });
-      }
-    }
-
     // 2. Character Matching Layer
     // Check trending movies and results for character matches
-    const trendingRes = await tmdbRequest("/trending/all/day");
     const trendingData = await trendingRes.json();
-    const trendingPool = (trendingData.results || []).slice(0, 15);
-
-    const checkPool = [...results.slice(0, 10), ...trendingPool];
+    // Preserve the full candidate window, but fetch each movie/TV credit set only once.
+    const checkPool = uniqueCreditCandidates(results, trendingData.results || []);
     
-    const creditMatches = await Promise.all(
+    const creditMatchesPromise = Promise.all(
       checkPool.map(async (item) => {
         if (item.media_type === "person") return null;
-        const credits = await fetchCredits(item.media_type === "tv" ? -item.id : item.id);
+        const credits = await fetchCredits(item.media_type === "tv" ? -Math.abs(item.id) : Math.abs(item.id));
         const matchedChar = (credits.cast || []).find(c => 
           (c.character && c.character.toLowerCase().includes(queryLower)) ||
           (c.name && c.name.toLowerCase().includes(queryLower))
@@ -129,6 +114,22 @@ export async function GET(req) {
         return null;
       })
     );
+
+    const [peopleCredits, creditMatches] = await Promise.all([peopleCreditsPromise, creditMatchesPromise]);
+    for (const { person, credits, index } of peopleCredits) {
+      if (Array.isArray(credits.crew)) {
+        credits.crew.forEach(item => {
+          if (item.job === "Director") {
+            addResult(item, "director", person.name, null, index);
+          }
+        });
+      }
+      if (Array.isArray(credits.cast)) {
+        credits.cast.forEach(item => {
+          addResult(item, "actor", person.name, null, index);
+        });
+      }
+    }
 
     creditMatches.filter(Boolean).forEach(m => addResult(m, "character", m._matchedPerson, m._matchedCharacter));
 

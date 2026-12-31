@@ -1,33 +1,6 @@
 import { NextResponse } from "next/server";
 
-async function fetchWithRetry(url, init, { retries = 2, timeoutMs = 8000 } = {}) {
-  let lastError;
-
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
-    try {
-      const res = await fetch(url, { ...init, signal: controller.signal });
-      clearTimeout(timeoutId);
-      return res;
-    } catch (err) {
-      clearTimeout(timeoutId);
-      lastError = err;
-
-      const isAbort = err?.name === "AbortError";
-      const isConnReset = err?.cause?.code === "ECONNRESET" || err?.code === "ECONNRESET";
-      const isRetryable = isAbort || isConnReset;
-
-      if (!isRetryable || attempt === retries) break;
-
-      const backoffMs = 250 * 2 ** attempt;
-      await new Promise((r) => setTimeout(r, backoffMs));
-    }
-  }
-
-  throw lastError;
-}
+import { fetchPublicTmdb, PUBLIC_TMDB_RESPONSE_OPTIONS } from "@/lib/tmdb-public-cache.mjs";
 
 export async function GET(req, context) {
   try {
@@ -47,17 +20,7 @@ export async function GET(req, context) {
       );
     }
 
-    const response = await fetchWithRetry(
-      `https://api.themoviedb.org/3/tv/${realId}/season/${seasonNumber}?append_to_response=credits`,
-      {
-        headers: {
-          Authorization: `Bearer ${process.env.TMDB_API_KEY}`,
-          accept: "application/json",
-        },
-        cache: "no-store",
-      },
-      { retries: 2, timeoutMs: 8000 }
-    );
+    const response = await fetchPublicTmdb(`/tv/${realId}/season/${seasonNumber}?append_to_response=credits`, { retries: 2, timeoutMs: 8000 });
 
     if (!response.ok) {
       return NextResponse.json(
@@ -67,7 +30,7 @@ export async function GET(req, context) {
     }
 
     const data = await response.json();
-    return NextResponse.json(data);
+    return NextResponse.json(data, PUBLIC_TMDB_RESPONSE_OPTIONS);
   } catch (error) {
     console.error("Season Details API Error:", error);
     return NextResponse.json({

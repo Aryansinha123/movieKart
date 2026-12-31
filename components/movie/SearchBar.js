@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { loadSearchSuggestions, SEARCH_DEBOUNCE_MS } from "@/lib/search-suggestions.mjs";
 import { Search, Film, User, Clock, Library, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -39,73 +40,34 @@ export default function SearchBar() {
     return () => document.removeEventListener("mousedown", handleClick);
   }, []);
 
+  // Debounce typing and ignore any response for an older query.
   useEffect(() => {
-    async function searchMovies() {
-      if (query.trim().length < 2) {
-        setMovies([]);
-        setCollections([]);
-        return;
-      }
-
-      setLoading(true);
-      try {
-        const res = await fetch(`/api/movies/search?query=${encodeURIComponent(query.trim())}`);
-        const data = await res.json();
-        if (Array.isArray(data)) {
-          setMovies(data);
-        }
-
-        // Fetch matching collections
-        const colRes = await fetch(`/api/curated-collections?search=${encodeURIComponent(query.trim())}`);
-        const colData = await colRes.json().catch(() => null);
-        if (colData && Array.isArray(colData.collections)) {
-          setCollections(colData.collections.slice(0, 3));
-        } else {
-          setCollections([]);
-        }
-      } catch (err) {
-        console.error("Search failed", err);
-      } finally {
-        setLoading(false);
-      }
+    if (query.trim().length < 2) {
+      setMovies([]);
+      setCollections([]);
+      setLoading(false);
+      return;
     }
 
-    const controller = new AbortController();
-    const { signal } = controller;
-
-    const timeout = setTimeout(() => {
-      if (query.trim().length < 2) {
+    let cancelled = false;
+    setLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const data = await loadSearchSuggestions(query, "home");
+        if (cancelled) return;
+        setMovies(data.movies || []);
+        setCollections((data.collections || []).slice(0, 3));
+      } catch {
+        if (cancelled) return;
         setMovies([]);
         setCollections([]);
-        return;
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-
-      setLoading(true);
-      const q = encodeURIComponent(query.trim());
-
-      fetch(`/api/movies/search?query=${q}`, { signal })
-        .then((r) => r.json())
-        .then((data) => {
-          if (Array.isArray(data)) setMovies(data);
-        })
-        .catch((err) => {
-          if (err.name !== "AbortError") console.error("Search failed", err);
-        })
-        .finally(() => setLoading(false));
-
-      fetch(`/api/curated-collections?search=${q}`, { signal })
-        .then((r) => r.json())
-        .then((colData) => {
-          setCollections(Array.isArray(colData?.collections) ? colData.collections.slice(0, 3) : []);
-        })
-        .catch((err) => {
-          if (err.name !== "AbortError") setCollections([]);
-        });
-    }, 150);
-
+    }, SEARCH_DEBOUNCE_MS);
     return () => {
-      controller.abort();
-      clearTimeout(timeout);
+      cancelled = true;
+      clearTimeout(timer);
     };
   }, [query]);
 
@@ -281,6 +243,7 @@ export default function SearchBar() {
                       {collections.map((col) => (
                         <Link
                           key={col.slug}
+                          prefetch={false}
                           href={`/collections/${col.slug}`}
                           onClick={() => {
                             addSearch(query.trim() || col.title);

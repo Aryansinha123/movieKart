@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
+import { SPORTS_POLL_INTERVAL_MS, startVisiblePolling } from "@/lib/visible-polling.mjs";
 import { motion } from "framer-motion";
 import { Trophy, Clock, MapPin, Zap } from "lucide-react";
 
@@ -206,23 +207,20 @@ export default function LiveSportsSection() {
   const [matches, setMatches] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchMatches = useCallback(async () => {
-    try {
-      const res = await fetch("/api/sports/live");
-      const data = await res.json();
-      if (data?.matches) setMatches(data.matches);
-    } catch {
-      setMatches([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    fetchMatches();
-    const interval = setInterval(fetchMatches, 30000);
-    return () => clearInterval(interval);
-  }, [fetchMatches]);
+    const poller = startVisiblePolling(async (signal) => {
+      try {
+        const res = await fetch("/api/sports/live", { signal });
+        const data = await res.json();
+        if (!signal.aborted && data?.matches) setMatches(data.matches);
+      } catch {
+        if (!signal.aborted) setMatches([]);
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    }, { intervalMs: SPORTS_POLL_INTERVAL_MS });
+    return () => poller.stop();
+  }, []);
 
   const liveCount = matches.filter((m) => m.status === "live").length;
 

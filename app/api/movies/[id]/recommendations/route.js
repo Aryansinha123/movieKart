@@ -9,6 +9,7 @@ import {
 } from "@/lib/recommendations";
 import { mapTmdbResult, fetchPersonCredits } from "@/lib/tmdb";
 import { MOODS } from "@/lib/mood";
+import { fetchPublicTmdb } from "@/lib/tmdb-public-cache.mjs";
 
 // In-memory cache for recommendation results
 const cache = new Map();
@@ -33,13 +34,7 @@ function setCachedData(key, data) {
 async function fetchCollectionParts(collectionId) {
   if (!collectionId) return [];
   try {
-    const res = await fetch(`https://api.themoviedb.org/3/collection/${collectionId}`, {
-      headers: {
-        Authorization: `Bearer ${process.env.TMDB_API_KEY}`,
-        accept: "application/json"
-      },
-      cache: "no-store"
-    });
+    const res = await fetchPublicTmdb(`/collection/${collectionId}`);
     if (!res.ok) return [];
     const data = await res.json();
     return data.parts || [];
@@ -52,13 +47,7 @@ async function fetchCollectionParts(collectionId) {
 // In-memory popular fallback list helper
 async function fetchPopularFallback() {
   try {
-    const res = await fetch(`https://api.themoviedb.org/3/movie/popular`, {
-      headers: {
-        Authorization: `Bearer ${process.env.TMDB_API_KEY}`,
-        accept: "application/json"
-      },
-      cache: "no-store"
-    });
+    const res = await fetchPublicTmdb("/movie/popular");
     if (!res.ok) return [];
     const data = await res.json();
     return data.results || [];

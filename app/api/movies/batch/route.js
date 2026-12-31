@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { fetchMovieDetail } from "@/lib/recommendations";
+import { fetchMovieDetailsBatch } from "@/lib/movie-batch.mjs";
 
 /**
  * POST /api/movies/batch
@@ -12,25 +13,7 @@ export async function POST(req) {
       return NextResponse.json({ success: true, movies: [] });
     }
 
-    // Fetch all requested movies in batches of 50 concurrently to prevent network timeouts
-    const chunkSize = 50;
-    const movies = [];
-
-    for (let i = 0; i < ids.length; i += chunkSize) {
-      const chunk = ids.slice(i, i + chunkSize);
-      const chunkResults = await Promise.all(
-        chunk.map(async (id) => {
-          try {
-            return await fetchMovieDetail(String(id));
-          } catch {
-            return null;
-          }
-        })
-      );
-      movies.push(...chunkResults);
-    }
-
-    const validMovies = movies.filter(Boolean);
+    const validMovies = await fetchMovieDetailsBatch(ids, fetchMovieDetail);
 
     return NextResponse.json({ success: true, movies: validMovies });
   } catch (error) {

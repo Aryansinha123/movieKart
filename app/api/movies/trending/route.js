@@ -1,56 +1,7 @@
-// import { NextResponse } from "next/server";
-
-// export async function GET() {
-//   try {
-//     const response = await fetch(
-//       `https://api.themoviedb.org/3/trending/movie/week?api_key=${process.env.TMDB_API_KEY}`
-//     );
-
-//     const data = await response.json();
-
-//     console.log(data);
-
-//     return NextResponse.json(data);
-//   } catch (error) {
-//     console.log(error);
-
-//     return NextResponse.json({
-//       success: false,
-//       message: error.message,
-//     });
-//   }
-// }
 import { NextResponse } from "next/server";
 
-async function fetchWithRetry(url, init, { retries = 2, timeoutMs = 8000 } = {}) {
-  let lastError;
-
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
-    try {
-      const res = await fetch(url, { ...init, signal: controller.signal });
-      clearTimeout(timeoutId);
-      return res;
-    } catch (err) {
-      clearTimeout(timeoutId);
-      lastError = err;
-
-      const isAbort = err?.name === "AbortError";
-      const isConnReset = err?.cause?.code === "ECONNRESET" || err?.code === "ECONNRESET";
-      const isRetryable = isAbort || isConnReset;
-
-      if (!isRetryable || attempt === retries) break;
-
-      // small exponential backoff: 250ms, 500ms, 1000ms...
-      const backoffMs = 250 * 2 ** attempt;
-      await new Promise((r) => setTimeout(r, backoffMs));
-    }
-  }
-
-  throw lastError;
-}
+import { fetchPublicTmdb, PUBLIC_TMDB_RESPONSE_OPTIONS } from "@/lib/tmdb-public-cache.mjs";
+import { mapTmdbResult } from "@/lib/tmdb";
 
 export async function GET() {
   try {
@@ -61,17 +12,7 @@ export async function GET() {
       );
     }
 
-    const response = await fetchWithRetry(
-      "https://api.themoviedb.org/3/trending/all/week",
-      {
-        headers: {
-          Authorization: `Bearer ${process.env.TMDB_API_KEY}`,
-          accept: "application/json",
-        },
-        cache: "no-store",
-      },
-      { retries: 2, timeoutMs: 8000 }
-    );
+    const response = await fetchPublicTmdb("/trending/all/week", { retries: 2, timeoutMs: 8000 });
 
     if (!response.ok) {
       const text = await response.text().catch(() => "");
@@ -88,12 +29,11 @@ export async function GET() {
 
     const data = await response.json();
 
-    const { mapTmdbResult } = require("@/lib/tmdb");
     if (data.results) {
       data.results = data.results.map(mapTmdbResult).filter(Boolean);
     }
 
-    return NextResponse.json(data);
+    return NextResponse.json(data, PUBLIC_TMDB_RESPONSE_OPTIONS);
   } catch (error) {
     console.log("TMDB ERROR:", error);
 

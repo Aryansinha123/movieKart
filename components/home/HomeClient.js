@@ -31,6 +31,7 @@ import MoodDiscoverySection from "@/components/home/MoodDiscoverySection";
 import { toast } from "react-hot-toast";
 import { getMovieUrl } from "@/utils/slugify";
 import { useUserMovies } from "@/components/providers/UserProvider";
+import { fetchMovieBatchMap, missingActivityMovieIds } from "@/lib/movie-batch.mjs";
 
 function getToken() {
   if (typeof window === "undefined") return null;
@@ -513,6 +514,7 @@ function FriendsActivityFeed() {
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
   const [movieMap, setMovieMap] = useState({});
+  const movieMapRef = useRef({});
 
   useEffect(() => {
     async function fetchFeed() {
@@ -539,41 +541,24 @@ function FriendsActivityFeed() {
   }, []);
 
   useEffect(() => {
-    async function hydrateMovies() {
-      const ids = Array.from(
-        new Set(
-          (activities || [])
-            .map((a) => a?.movieId)
-            .filter((id) => typeof id === "number" || typeof id === "string")
-            .map((id) => Number(id))
-            .filter((id) => Number.isFinite(id))
-        )
-      );
+    const missing = missingActivityMovieIds(activities, movieMapRef.current);
+    if (!missing.length) return;
 
-      const missing = ids.filter((id) => movieMap[id] === undefined);
-      if (missing.length === 0) return;
-
-      const results = await Promise.all(
-        missing.map(async (id) => {
-          try {
-            const res = await fetch(`/api/movies/${id}`, { cache: "no-store" });
-            if (!res.ok) return [id, null];
-            const data = await res.json().catch(() => null);
-            return [id, data || null];
-          } catch {
-            return [id, null];
-          }
-        })
-      );
-
-      setMovieMap((prev) => {
-        const next = { ...prev };
-        for (const [id, movie] of results) next[id] = movie;
-        return next;
+    const controller = new AbortController();
+    fetchMovieBatchMap(missing, { signal: controller.signal })
+      .then((batchMap) => {
+        if (controller.signal.aborted) return;
+        const next = { ...movieMapRef.current, ...batchMap };
+        movieMapRef.current = next;
+        setMovieMap(next);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted && error?.name !== "AbortError") {
+          console.error("Failed to hydrate feed movies", error);
+        }
       });
-    }
 
-    hydrateMovies();
+    return () => controller.abort();
   }, [activities]);
 
   if (loading) {

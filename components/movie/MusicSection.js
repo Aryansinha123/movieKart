@@ -74,24 +74,25 @@ export default function MusicSection({ soundtrackData }) {
         </h2>
 
         {soundtrackData.albums.length > 1 && (
-          <div className="flex gap-2 p-1 bg-zinc-900 rounded-xl border border-zinc-800 self-start sm:self-auto">
+          <div className="flex flex-wrap min-w-0 max-w-full gap-2 p-1 bg-zinc-900 rounded-xl border border-zinc-800 self-start sm:self-auto sm:max-w-[65%]">
             {soundtrackData.albums.map((album, idx) => (
               <button
                 key={album.albumId || idx}
                 type="button"
+                aria-pressed={activeAlbumIndex === idx}
                 onClick={() => {
                   setActiveAlbumIndex(idx);
                   setCurrentTrackIndex(null);
                   setIsPlaying(false);
                   if (audioRef.current) audioRef.current.src = "";
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                className={`min-w-0 max-w-full whitespace-normal break-words text-left px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                   activeAlbumIndex === idx
                     ? "bg-red-600 text-white shadow-md"
                     : "text-zinc-400 hover:text-white"
                 }`}
               >
-                {album.albumType === "score" ? "Original Score" : "Soundtrack"}
+                {album.title?.trim() || (album.albumType === "score" ? "Original Score" : "Soundtrack")}
               </button>
             ))}
           </div>

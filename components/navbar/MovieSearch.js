@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { loadSearchSuggestions, SEARCH_DEBOUNCE_MS } from "@/lib/search-suggestions.mjs";
 import { Search, Film, User, Clock, Library, Music, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -22,7 +23,6 @@ export default function MovieSearch() {
   const [loading, setLoading] = useState(false);
   const [placeholder, setPlaceholder] = useState("Search movies...");
   const containerRef = useRef(null);
-  const debounceRef = useRef(null);
   const panelRef = useRef(null);
   const inputRef = useRef(null);
   useSearchPopup(open, panelRef, containerRef, setOpen);
@@ -81,67 +81,40 @@ export default function MovieSearch() {
     return () => document.removeEventListener("mousedown", handleClick);
   }, []);
 
-  // Debounced search
+  // Debounce typing and ignore any response for an older query.
   useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-
     if (query.trim().length < 2) {
       setResults([]);
       setCollections([]);
       setSongs([]);
       setUsers([]);
+      setLoading(false);
       return;
     }
 
-    const controller = new AbortController();
-    const { signal } = controller;
-
-    debounceRef.current = setTimeout(async () => {
-      setLoading(true);
-      const q = encodeURIComponent(query.trim());
-
-      // Fire all 4 searches in parallel and update UI independently as each resolves
-      fetch(`/api/movies/search?query=${q}`, { signal })
-        .then((r) => r.json())
-        .then((data) => {
-          setResults(Array.isArray(data) ? data : []);
-        })
-        .catch((err) => {
-          if (err.name !== "AbortError") setResults([]);
-        })
-        .finally(() => setLoading(false));
-
-      fetch(`/api/curated-collections?search=${q}`, { signal })
-        .then((r) => r.json())
-        .then((data) => {
-          setCollections(Array.isArray(data?.collections) ? data.collections.slice(0, 3) : []);
-        })
-        .catch((err) => {
-          if (err.name !== "AbortError") setCollections([]);
-        });
-
-      fetch(`/api/search/songs?query=${q}`, { signal })
-        .then((r) => r.json())
-        .then((data) => {
-          setSongs(Array.isArray(data?.songs) ? data.songs.slice(0, 4) : []);
-        })
-        .catch((err) => {
-          if (err.name !== "AbortError") setSongs([]);
-        });
-
-      fetch(`/api/users/search?query=${q}`, { signal })
-        .then((r) => r.json())
-        .then((data) => {
-          setUsers(Array.isArray(data?.users) ? data.users.slice(0, 3) : []);
-        })
-        .catch((err) => {
-          if (err.name !== "AbortError") setUsers([]);
-        });
-    }, 150);
-
+    let cancelled = false;
+    setLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const data = await loadSearchSuggestions(query, "all");
+        if (cancelled) return;
+        setResults(data.movies || []);
+        setCollections((data.collections || []).slice(0, 3));
+        setSongs((data.songs || []).slice(0, 4));
+        setUsers((data.users || []).slice(0, 3));
+      } catch {
+        if (cancelled) return;
+        setResults([]);
+        setCollections([]);
+        setSongs([]);
+        setUsers([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }, SEARCH_DEBOUNCE_MS);
     return () => {
-      controller.abort();
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      cancelled = true;
+      clearTimeout(timer);
     };
   }, [query]);
 
@@ -300,6 +273,7 @@ export default function MovieSearch() {
                     {songs.map((song, idx) => (
                       <Link
                         key={`${song.movieId}-${song.trackTitle}-${idx}`}
+                        prefetch={false}
                         href={`${getMovieUrl(song.movieId, song.movieTitle)}#soundtrack`}
                         onClick={() => {
                           addSearch(query.trim() || song.trackTitle);
@@ -343,6 +317,7 @@ export default function MovieSearch() {
                     {users.map((u) => (
                       <Link
                         key={u._id || u.username}
+                        prefetch={false}
                         href={`/profile/${u.username}`}
                         onClick={() => {
                           addSearch(query.trim() || u.username);
@@ -370,6 +345,7 @@ export default function MovieSearch() {
                     {collections.map((col) => (
                       <Link
                         key={col.slug}
+                        prefetch={false}
                         href={`/collections/${col.slug}`}
                         onClick={() => {
                           addSearch(query.trim() || col.title);
