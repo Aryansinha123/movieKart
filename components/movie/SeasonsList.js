@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useId } from "react";
+import { useState, useEffect, useRef, useId, useCallback } from "react";
 import Image from "next/image";
 import { getImagePath } from "@/utils/imagePath";
 import { X, Calendar, Star, ChevronDown, ChevronUp, Check, CheckCheck, Circle } from "lucide-react";
@@ -8,6 +8,7 @@ import Link from "next/link";
 import { toast } from "react-hot-toast";
 import { getPersonUrl } from "@/utils/slugify";
 import { episodeOverviewPreview } from "@/lib/episode-overview.mjs";
+import { parseResumeEpisodeHash } from "@/lib/continue-watching.mjs";
 import { episodeRuntimeLabel } from "@/lib/episode-runtime.mjs";
 import ExpandableSeriesDescription from "./ExpandableSeriesDescription";
 
@@ -49,6 +50,8 @@ export default function SeasonsList({ seasons = [], seriesId }) {
   const [progressReload, setProgressReload] = useState(0);
   const savingRef = useRef(false);
   const requestRef = useRef(0);
+  const resumeTargetRef = useRef(null);
+  const episodesRef = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -97,9 +100,8 @@ export default function SeasonsList({ seasons = [], seriesId }) {
       if (!res.ok || !data.success) throw new Error(data.message);
       setProgress(data.progress);
       setProgressError(false);
-      if (data.autoMarkedWatched || data.autoUnmarkedWatched) {
-        window.dispatchEvent(new Event("user-stats-update"));
-      }
+      // Continue Watching refreshes for every successful checkpoint, not just completion.
+      window.dispatchEvent(new Event("user-stats-update"));
       toast.success(data.autoMarkedWatched ? "Series added to Watched!" :
         data.autoUnmarkedWatched ? "Series removed from Watched" :
         action === "previous_seasons" ? "Previous seasons marked watched" :
@@ -115,21 +117,13 @@ export default function SeasonsList({ seasons = [], seriesId }) {
 
   // Keep the selected header in view when a previously open season collapses.
   useEffect(() => {
-    if (selectedSeasonNumber !== null && selectedHeaderRef.current) {
+    if (selectedSeasonNumber !== null && selectedHeaderRef.current && !resumeTargetRef.current) {
       selectedHeaderRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
   }, [selectedSeasonNumber]);
 
-  const handleSeasonClick = async (seasonNumber) => {
+  const openSeason = useCallback(async (seasonNumber) => {
     const requestId = ++requestRef.current;
-    if (selectedSeasonNumber === seasonNumber) {
-      setLoading(false);
-      // Toggle off
-      setSelectedSeasonNumber(null);
-      setSeasonDetails(null);
-      return;
-    }
-
     setSelectedSeasonNumber(seasonNumber);
     setLoading(true);
     setError(null);
@@ -152,7 +146,46 @@ export default function SeasonsList({ seasons = [], seriesId }) {
       setError("An error occurred while loading episodes.");
       console.error(err);
     } finally { if (requestId === requestRef.current) setLoading(false); }
-  };
+  }, [seriesId]);
+
+  function handleSeasonClick(seasonNumber) {
+    resumeTargetRef.current = null;
+    if (selectedSeasonNumber === seasonNumber) {
+      requestRef.current++;
+      setLoading(false);
+      setSelectedSeasonNumber(null);
+      setSeasonDetails(null);
+      return;
+    }
+    openSeason(seasonNumber);
+  }
+
+  // The hash does not make the server-rendered movie page dynamic. A resume
+  // link opens only the requested season; normal visits remain collapsed.
+  useEffect(() => {
+    function resumeFromHash() {
+      const target = parseResumeEpisodeHash(window.location.hash);
+      if (!target) { resumeTargetRef.current = null; return; }
+      document.getElementById("episodes")?.scrollIntoView({ block: "start", behavior: "auto" });
+      if (!seasons.some(season => season.season_number === target.seasonNumber)) return;
+      resumeTargetRef.current = target;
+      openSeason(target.seasonNumber);
+    }
+    resumeFromHash();
+    window.addEventListener("hashchange", resumeFromHash);
+    return () => { window.removeEventListener("hashchange", resumeFromHash); requestRef.current++; };
+  }, [seasons, openSeason]);
+
+  useEffect(() => {
+    const target = resumeTargetRef.current;
+    if (!target || !seasonDetails || selectedSeasonNumber !== target.seasonNumber) return;
+    const frame = requestAnimationFrame(() => {
+      const episode = document.getElementById(`episodes-s${target.seasonNumber}-e${target.episodeNumber}`);
+      (episode || episodesRef.current)?.scrollIntoView({ block: "start", behavior: "auto" });
+      resumeTargetRef.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [seasonDetails, selectedSeasonNumber]);
 
   const activeSeason = seasons.find((s) => s.season_number === selectedSeasonNumber);
   const progressUnavailable = progress === null || progressError;
@@ -303,6 +336,7 @@ export default function SeasonsList({ seasons = [], seriesId }) {
 
                       <button
                         onClick={() => {
+                          resumeTargetRef.current = null;
                           requestRef.current++;
                           setLoading(false);
                           setSelectedSeasonNumber(null);
@@ -381,7 +415,7 @@ export default function SeasonsList({ seasons = [], seriesId }) {
 
                     {/* Episodes List */}
                     {seasonDetails && seasonDetails.episodes && (
-                      <div className="space-y-6">
+                      <div ref={episodesRef} className="space-y-6 scroll-mt-24">
                         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-900 pb-3">
                           <div>
                             <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-widest">Episodes</h4>
@@ -412,7 +446,8 @@ export default function SeasonsList({ seasons = [], seriesId }) {
                             return (
                               <div
                                 key={episode.id}
-                                className="flex items-start gap-4 p-4 rounded-xl border border-zinc-900 bg-zinc-900/20 hover:border-zinc-805 hover:bg-zinc-900/40 transition-colors"
+                                id={`episodes-s${selectedSeasonNumber}-e${episode.episode_number}`}
+                                className="scroll-mt-24 flex items-start gap-4 p-4 rounded-xl border border-zinc-900 bg-zinc-900/20 hover:border-zinc-805 hover:bg-zinc-900/40 transition-colors"
                               >
                                 <div className="flex w-28 shrink-0 flex-col items-start">
                                   <span className="relative z-10 ml-1 -mb-px rounded-t-md border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-[10px] font-bold tracking-wide text-cyan-300 shadow-sm">

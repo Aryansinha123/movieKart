@@ -99,3 +99,43 @@ test("manual watched partial progress survives missing historical activity; lega
   assert.equal(resumeSeries({}, -1, datedSeasons, { manualWatched: true, watchedAt: "2025-01-15", today }).seasonNumber, 2);
   assert.equal(resumeSeries({ tv1_s1: 8 }, -1, datedSeasons, { manualWatched: true, watchedAt: "2025-08-01", today }), null);
 });
+
+// Home ordering and deep-link contracts.
+import { orderSeriesByRecency, resumeEpisodeHash, parseResumeEpisodeHash, lastWatchedCheckpoint } from "../lib/continue-watching.mjs";
+import { readFile } from "node:fs/promises";
+
+test("sorts recently marked series leftmost before limiting candidates", () => {
+  assert.deepEqual(orderSeriesByRecency([-1,-2,-3,-4,-5], {
+    tv1: "2026-12-28T12:00:00Z", tv3: "2026-12-31T12:00:00Z", tv5: "2026-12-30T12:00:00Z",
+  }), [-3,-5,-1,-2,-4]);
+});
+test("respects real historical whole-series marks and preserves unknown ordering", () => {
+  assert.deepEqual(orderSeriesByRecency([-1,-2,-3,-4], new Map([["tv2", new Date("2026-12-28")], ["tv3", "bad"]]), new Map([[-4,new Date("2026-12-30")]])), [-4,-2,-1,-3]);
+  assert.deepEqual(orderSeriesByRecency([-4,-2,-1], {}), [-4,-2,-1]);
+});
+test("resume links encode only valid season and next episode and round trip", () => {
+  assert.equal(resumeEpisodeHash(6,9), "#episodes-s6-e9");
+  assert.deepEqual(parseResumeEpisodeHash(resumeEpisodeHash(6,9)), {seasonNumber:6,episodeNumber:9});
+  assert.equal(resumeEpisodeHash(0,9), "#episodes");
+  for (const hash of ["", "#episodes", "#episodes-s0-e9", "#episodes-s6-e0", "#episodes-s6-e9foo", "#episodes-s99999-e1"]) assert.equal(parseResumeEpisodeHash(hash),null);
+});
+test("entry points persist recency, rank candidates and navigate to the loaded episode", async () => {
+  const read = name => readFile(new URL(`../${name}`, import.meta.url), "utf8");
+  const [progress, homeApi, home, movie, seasons] = await Promise.all(["app/api/series-progress/route.js", "app/api/continue-watching/route.js", "components/home/HomeClient.js", "app/movie/[id]/page.js", "components/movie/SeasonsList.js"].map(read));
+  assert.match(progress, /seriesLastWatchedAt\.\$\{progressKey\(seriesId, seasonNumber\)\}/);
+  assert.ok(homeApi.indexOf("orderSeriesByRecency(candidates") < homeApi.indexOf("items.length < 12"));
+  assert.match(home, /resumeEpisodeHash\(item\.seasonNumber, item\.episodeNumber\)/);
+  assert.match(movie, /<section id="episodes"/);
+  assert.match(seasons, /openSeason\(target\.seasonNumber\)/);
+  assert.match(seasons, /episode \|\| episodesRef\.current/);
+  assert.match(seasons, /window\.dispatchEvent\(new Event\("user-stats-update"\)\)/);
+});
+
+
+test("last watched label follows actual mark time and safely falls back to saved checkpoint", () => {
+  const progress = { tv1_s1: 3, tv1_s2: 4 };
+  assert.deepEqual(lastWatchedCheckpoint(progress, -1, seasons, { tv1_s1: "2026-12-31", tv1_s2: "2026-12-30" }), {seasonNumber:1,episodeNumber:3,dated:true});
+  assert.deepEqual(lastWatchedCheckpoint(progress, -1, seasons, {}), {seasonNumber:2,episodeNumber:4,dated:false});
+  assert.equal(lastWatchedCheckpoint({},-1,seasons,{}),null);
+  assert.deepEqual(orderSeriesByRecency([-1,-2],{tv1_s1:"2026-12-30",tv2_s1:"2026-12-28",tv2_s2:"2026-12-31"}),[-2,-1]);
+});

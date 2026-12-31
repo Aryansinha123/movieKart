@@ -736,9 +736,9 @@ export default async function MoviePage({ params }) {
 
       {/* Seasons list (TV Shows only) */}
       {movie.media_type === "tv" && movie.seasons?.length > 0 && (
-        <section className="max-w-6xl mx-auto px-6 md:px-10 pt-10">
+        <section id="episodes" className="max-w-6xl mx-auto px-6 md:px-10 pt-10 scroll-mt-24">
           <h2 className="text-2xl font-bold mb-6">Seasons</h2>
-          <SeasonsList seasons={movie.seasons} seriesId={movie.id} />
+          <SeasonsList key={movie.id} seasons={movie.seasons} seriesId={movie.id} />
         </section>
       )}
 

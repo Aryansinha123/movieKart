@@ -38,3 +38,17 @@ test("service worker preparation fails boundedly, including unsupported push man
   await assert.rejects(preparePushRegistration({ register: async () => ({ active: true }) }, 10), /unavailable/);
   await assert.rejects(withTimeout(never, "retry", 10), /retry/);
 });
+
+
+import { readFile } from "node:fs/promises";
+test("push device controls and all test notifications live only in Edit Profile notifications", async () => {
+  const navbar = await readFile(new URL("../components/navbar/Navbar.js", import.meta.url), "utf8");
+  const settings = await readFile(new URL("../app/settings/page.js", import.meta.url), "utf8");
+  assert.doesNotMatch(navbar, /mobile-push-toggle|mobile-test-push|usePushNotification|sendTestPush/);
+  assert.match(navbar, /Edit Profile/);
+  assert.match(navbar, /Notifications Panel/);
+  assert.match(settings, /Disable Push on This Device/);
+  assert.match(settings, /Enable Push Notifications/);
+  assert.match(settings, /Send Test Notification/);
+  for (const type of ['new_movie','trending','recommended','new_release']) assert.match(settings, new RegExp(`sendTestPush\\(\\{ type: "${type}" \\}\\)`));
+});

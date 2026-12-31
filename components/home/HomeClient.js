@@ -29,6 +29,7 @@ import NewReleases from "@/components/movie/NewReleases";
 import UpcomingMovies from "@/components/movie/UpcomingMovies";
 import MoodDiscoverySection from "@/components/home/MoodDiscoverySection";
 import { toast } from "react-hot-toast";
+import { resumeEpisodeHash } from "@/lib/continue-watching.mjs";
 import { getMovieUrl } from "@/utils/slugify";
 import { useUserMovies } from "@/components/providers/UserProvider";
 import { fetchMovieBatchMap, missingActivityMovieIds } from "@/lib/movie-batch.mjs";
@@ -730,7 +731,8 @@ function ContinueWatching() {
           return (
             <Link
               key={item.id}
-              href={getMovieUrl(item.id, item.title)}
+              href={`${getMovieUrl(item.id, item.title)}${resumeEpisodeHash(item.seasonNumber, item.episodeNumber)}`}
+              scroll={false}
               className="group w-[76vw] sm:w-[320px] max-w-[320px] flex-shrink-0 snap-start overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/60 hover:border-purple-500/50 transition-colors"
               aria-label={`Continue ${item.title}, Season ${item.seasonNumber}, Episode ${item.episodeNumber}`}
             >
@@ -749,6 +751,11 @@ function ContinueWatching() {
               </div>
               <div className="p-4 space-y-2">
                 <h3 className="font-semibold text-white break-words">{item.title}</h3>
+                {item.lastWatched && (
+                  <p className="text-xs font-medium text-zinc-300">
+                    {item.lastWatched.dated ? "Last watched" : "Last saved"}: Season {item.lastWatched.seasonNumber}, Episode {item.lastWatched.episodeNumber}
+                  </p>
+                )}
                 <p className="text-sm font-medium text-purple-300">
                   Next: Season {item.seasonNumber}, Episode {item.episodeNumber}
                 </p>

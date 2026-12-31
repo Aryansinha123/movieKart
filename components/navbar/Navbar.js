@@ -4,11 +4,10 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { LogIn, User, Users, Library, LogOut, ChevronDown, Bookmark, Eye, Sparkles, Menu, X, Settings, Heart, Bell, BellOff, Trash2, Film } from "lucide-react";
+import { LogIn, User, Users, Library, LogOut, ChevronDown, Bookmark, Eye, Sparkles, Menu, X, Settings, Heart, Bell, Trash2, Film } from "lucide-react";
 import Image from "next/image";
 import UserSearch from "@/components/navbar/UserSearch";
 import MovieSearch from "@/components/navbar/MovieSearch";
-import { usePushNotification } from "@/components/notifications/PushNotificationManager";
 import { NOTIFICATION_POLL_INTERVAL_MS, PANEL_REFRESH_MIN_AGE_MS, startVisiblePolling } from "@/lib/visible-polling.mjs";
 
 function getUserFromToken(token) {
@@ -23,7 +22,6 @@ function getUserFromToken(token) {
 }
 
 export default function Navbar() {
-  const { permission, isSubscribed, loading: pushLoading, enablePush, disablePush, sendTestPush } = usePushNotification();
   const router = useRouter();
   const pathname = usePathname();
   // Keep the first render identical between server and client to avoid hydration mismatch.
@@ -699,40 +697,6 @@ export default function Navbar() {
                 )}
               </div>
 
-              {/* ── Push Notification Toggle & Test Button ── */}
-              <div className="flex flex-col gap-2">
-                <button
-                  id="mobile-push-toggle"
-                  onClick={async () => { if (isSubscribed) await disablePush(); else await enablePush(); }}
-                  disabled={pushLoading}
-                  className={`flex items-center gap-3 w-full px-4 py-3 rounded-xl border transition-all text-base font-medium cursor-pointer ${
-                    isSubscribed
-                      ? "bg-purple-500/10 border-purple-500/40 text-purple-300 hover:bg-purple-500/20"
-                      : permission === "denied"
-                      ? "bg-zinc-800/40 border-zinc-700 text-zinc-500 cursor-not-allowed"
-                      : "bg-zinc-800/60 border-zinc-700 text-zinc-300 hover:bg-zinc-800 hover:text-white"
-                  } ${pushLoading ? "opacity-60 cursor-not-allowed" : ""}`}
-                >
-                  {isSubscribed
-                    ? <><BellOff size={18} className="text-purple-400" />{pushLoading ? "Disabling…" : "Disable Push Alerts"}</>
-                    : <><Bell size={18} className={permission === "denied" ? "text-zinc-600" : "text-zinc-400"} />
-                       {pushLoading ? "Enabling…" : permission === "denied" ? "Notifications Blocked" : "Enable Push Alerts"}</>
-                  }
-                  {isSubscribed && !pushLoading && (
-                    <span className="ml-auto text-[10px] bg-purple-500/20 text-purple-300 border border-purple-500/40 px-2 py-0.5 rounded-full font-bold">ON</span>
-                  )}
-                </button>
-
-                {isSubscribed && (
-                  <button
-                    id="mobile-test-push"
-                    onClick={() => sendTestPush({ type: "new_movie" })}
-                    className="flex items-center justify-center gap-2 w-full px-4 py-2.5 rounded-xl bg-purple-600/20 border border-purple-500/30 text-purple-300 hover:bg-purple-600/30 text-xs font-semibold transition-all cursor-pointer"
-                  >
-                    <Bell size={14} /> Send Test Push Notification
-                  </button>
-                )}
-              </div>
             </>
           )}
           

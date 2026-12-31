@@ -4,7 +4,7 @@ import { getUserFromToken } from "@/lib/getUser";
 import { tmdbRequest, mapTmdbResult } from "@/lib/tmdb";
 import User from "@/models/User";
 import Activity from "@/models/Activity";
-import { startedSeriesIds, resumeSeries } from "@/lib/continue-watching.mjs";
+import { startedSeriesIds, resumeSeries, orderSeriesByRecency, lastWatchedCheckpoint } from "@/lib/continue-watching.mjs";
 
 const respond = (body, status = 200) => NextResponse.json(body, {
   status,
@@ -17,24 +17,25 @@ export async function GET(req) {
   try {
     await connectDB();
     const user = await User.findById(account.id)
-      .select("seriesEpisodeProgress watchedMovies autoWatchedSeries notInterested").lean();
+      .select("seriesEpisodeProgress seriesLastWatchedAt watchedMovies autoWatchedSeries notInterested").lean();
     if (!user) return respond({ success: false, message: "Account not found." }, 404);
     const progress = user.seriesEpisodeProgress;
     const watched = new Set((user.watchedMovies || []).filter(id => Number.isSafeInteger(id) && id < 0));
     const autoWatched = new Set(user.autoWatchedSeries || []);
-    const ids = startedSeriesIds(
+    const candidates = startedSeriesIds(
       progress,
       (user.notInterested || []).map(entry => entry.movieId),
       [...watched],
     );
     // The release tracker's baseline evolves automatically; it cannot establish what the user watched.
     // Instead use the latest explicit whole-series mark as a historical cutoff for legacy entries.
-    const manualIds = ids.filter(id => watched.has(id) && !autoWatched.has(id));
-    const marks = manualIds.length ? await Activity.aggregate([
-      { $match: { userId: user._id, type: "watched_add", movieId: { $in: manualIds } } },
+    const historicallyMarkedIds = candidates.filter(id => watched.has(id));
+    const marks = historicallyMarkedIds.length ? await Activity.aggregate([
+      { $match: { userId: user._id, type: "watched_add", movieId: { $in: historicallyMarkedIds } } },
       { $group: { _id: "$movieId", watchedAt: { $max: "$createdAt" } } },
     ]) : [];
     const markedAt = new Map(marks.map(mark => [mark._id, mark.watchedAt]));
+    const ids = orderSeriesByRecency(candidates, user.seriesLastWatchedAt, markedAt);
     const items = [];
     for (let i = 0; i < ids.length && items.length < 12; i += 5) {
       const batch = await Promise.all(ids.slice(i, i + 5).map(async seriesId => {
@@ -53,6 +54,7 @@ export async function GET(req) {
           poster_path: mapped.poster_path,
           backdrop_path: mapped.backdrop_path,
           ...checkpoint,
+          lastWatched: lastWatchedCheckpoint(progress, seriesId, series.seasons, user.seriesLastWatchedAt),
         };
       }));
       items.push(...batch.filter(Boolean));

@@ -77,7 +77,8 @@ export async function POST(req) {
       }
       const field = `seriesEpisodeProgress.${progressKey(seriesId, seasonNumber)}`;
       if (action === "mark") {
-        update = { $max: { [field]: episodeNumber } };
+        update = { $max: { [field]: episodeNumber,
+          [`seriesLastWatchedAt.${progressKey(seriesId, seasonNumber)}`]: new Date() } };
       } else {
         // Only undo existing progress; never create progress while unmarking.
         filter = { ...filter, [field]: { $exists: true } };

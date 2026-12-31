@@ -469,7 +469,7 @@ function NotificationPreferencesSection({
               </div>
 
               <div className="pt-2 border-t border-zinc-800/60">
-                <p className="text-xs font-semibold text-zinc-400 mb-2">Test OS-Level Push Notifications:</p>
+                <p className="text-xs font-semibold text-zinc-400 mb-2">Send Test Notification</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"

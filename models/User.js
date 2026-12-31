@@ -51,6 +51,9 @@ const UserSchema = new mongoose.Schema(
       default: () => ({}),
     },
 
+    // Private per-season last explicit episode mark, used for home recency.
+    seriesLastWatchedAt: { type: Map, of: Date, default: () => ({}) },
+
     favorites: [
       {
         type: Number,
