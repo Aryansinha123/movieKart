@@ -18,7 +18,12 @@ export default function ExpandableSeriesDescription({
   return (
     <div className={`min-w-0 ${className}`}>
       <p id={descriptionId} className={`${textClassName} leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]`}>
-        {expanded ? fullText : preview}
+        {expanded || !truncated ? fullText : (
+          <>
+            <span className="md:hidden">{preview}…</span>
+            <span className="hidden md:inline">{fullText}</span>
+          </>
+        )}
       </p>
       {truncated && (
         <button
@@ -26,7 +31,7 @@ export default function ExpandableSeriesDescription({
           aria-expanded={expanded}
           aria-controls={descriptionId}
           onClick={() => setExpanded(value => !value)}
-          className="mt-2 text-xs font-bold text-cyan-400 hover:text-cyan-300 cursor-pointer"
+          className="mt-2 text-xs font-bold text-cyan-400 hover:text-cyan-300 cursor-pointer md:hidden"
         >
           {expanded ? "Show less" : "Read more"}
         </button>

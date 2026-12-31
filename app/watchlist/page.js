@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import MovieCard from "@/components/movie/MovieCard";
 import SmartFilter from "@/components/movie/SmartFilter";
+import WatchlistShare from "@/components/watchlist/WatchlistShare";
 
 export default function WatchlistPage() {
   const [isLoading, setIsLoading] = useState(true);
@@ -145,6 +146,8 @@ export default function WatchlistPage() {
           </Link>
         </div>
 
+        {!isLoading && !error && <WatchlistShare token={token} />}
+
         {!isLoading && !error && movies.length > 0 && (
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <div className="flex-1 min-w-[300px]">
@@ -212,4 +215,3 @@ export default function WatchlistPage() {
     </main>
   );
 }
-

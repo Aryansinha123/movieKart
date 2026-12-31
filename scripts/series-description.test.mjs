@@ -21,14 +21,21 @@ test("long TV and season descriptions keep a recoverable full synopsis", () => {
   }
 });
 
-test("TV detail synopsis uses expandable text while movie detail keeps its existing overview", () => {
+test("Movie and TV detail descriptions share a responsive, recoverable overview", () => {
   const details = readFileSync(new URL("../app/movie/[id]/page.js", import.meta.url), "utf8");
   assert.match(details, /movie\.media_type === "tv" \? \(\s*<ExpandableSeriesDescription overview=\{movie\.overview\}[^>]*\/\>\s*\) : \(\s*<ExpandableOverview overview=\{movie\.overview\}/);
   const series = readFileSync(new URL("../components/movie/ExpandableSeriesDescription.js", import.meta.url), "utf8");
   assert.doesNotMatch(series, /line-clamp|truncate\b|overflow-hidden/);
-  assert.match(series, /expanded \? fullText : preview/);
+  assert.match(series, /expanded \|\| !truncated \? fullText :/);
+  assert.match(series, /<span className="md:hidden">\{preview\}/);
+  assert.match(series, /<span className="hidden md:inline">\{fullText\}/);
+  assert.match(series, /<button[\s\S]*?aria-expanded=\{expanded\}[\s\S]*?aria-controls=\{descriptionId\}[\s\S]*?className="[^"]*md:hidden"/);
   assert.match(series, /expanded \? "Show less" : "Read more"/);
+  const movie = readFileSync(new URL("../components/movie/ExpandableOverview.js", import.meta.url), "utf8");
+  assert.match(movie, /<ExpandableSeriesDescription overview=\{overview\}/);
+  assert.doesNotMatch(movie, /line-clamp/);
   const seasons = readFileSync(new URL("../components/movie/SeasonsList.js", import.meta.url), "utf8");
   assert.match(seasons, /<\/button>\s*\{!isSelected && season\.overview && \(\s*<ExpandableSeriesDescription/);
+  assert.match(seasons, /<ExpandableSeriesDescription\s+overview=\{seasonDetails\?\.overview \|\| activeSeason\?\.overview\}/);
   assert.doesNotMatch(seasons, /line-clamp-2/);
 });

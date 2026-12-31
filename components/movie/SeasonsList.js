@@ -8,6 +8,7 @@ import Link from "next/link";
 import { toast } from "react-hot-toast";
 import { getPersonUrl } from "@/utils/slugify";
 import { episodeOverviewPreview } from "@/lib/episode-overview.mjs";
+import { episodeRuntimeLabel } from "@/lib/episode-runtime.mjs";
 import ExpandableSeriesDescription from "./ExpandableSeriesDescription";
 
 function EpisodeOverview({ overview }) {
@@ -291,9 +292,11 @@ export default function SeasonsList({ seasons = [], seriesId }) {
                             )}
                           </div>
                           {(seasonDetails?.overview || activeSeason?.overview) && (
-                            <p className="text-sm text-zinc-400 max-w-3xl leading-relaxed mt-2 whitespace-pre-line [overflow-wrap:anywhere]">
-                              {seasonDetails?.overview || activeSeason?.overview}
-                            </p>
+                            <ExpandableSeriesDescription
+                              overview={seasonDetails?.overview || activeSeason?.overview}
+                              className="max-w-3xl mt-2"
+                              textClassName="text-sm text-zinc-400"
+                            />
                           )}
                         </div>
                       </div>
@@ -403,6 +406,7 @@ export default function SeasonsList({ seasons = [], seriesId }) {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                           {seasonDetails.episodes.map((episode) => {
                             const watched = episode.episode_number <= (progress?.[selectedSeasonNumber] || 0);
+                            const runtimeLabel = episodeRuntimeLabel(episode.runtime);
                             const isSavingEpisode = savingProgress?.seasonNumber === selectedSeasonNumber &&
                               savingProgress?.episodeNumber === episode.episode_number;
                             return (
@@ -441,10 +445,11 @@ export default function SeasonsList({ seasons = [], seriesId }) {
                                       </span>
                                     )}
                                   </div>
-                                  {episode.air_date && (
-                                    <p className="text-[10px] text-zinc-500">
-                                      Aired: {new Date(episode.air_date).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}
-                                    </p>
+                                  {(episode.air_date || runtimeLabel) && (
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-zinc-500">
+                                      {episode.air_date && <span>Aired: {new Date(episode.air_date).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}</span>}
+                                      {runtimeLabel && <span className="whitespace-nowrap"><span className="sr-only">Duration: </span>{runtimeLabel}</span>}
+                                    </div>
                                   )}
                                   {episode.overview ? (
                                     <EpisodeOverview overview={episode.overview} />
