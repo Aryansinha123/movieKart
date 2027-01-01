@@ -125,28 +125,36 @@ export default function Recommendations({ movieId }) {
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    const controller = new AbortController();
     async function loadRecommendations() {
       try {
         setLoading(true);
         setError(false);
+        setData(null);
         const token = localStorage.getItem("token");
         const headers = token ? { Authorization: `Bearer ${token}` } : {};
 
-        const res = await fetch(`/api/movies/${movieId}/recommendations`, { headers });
+        const res = await fetch(`/api/movies/${movieId}/recommendations`, {
+          headers,
+          signal: controller.signal,
+        });
         if (!res.ok) throw new Error("Failed to load recommendations");
         const json = await res.json();
-        setData(json);
+        if (!controller.signal.aborted) setData(json);
       } catch (err) {
+        if (controller.signal.aborted) return;
         console.error("[Recommendations-UI] Error loading:", err);
         setError(true);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     if (movieId) {
       loadRecommendations();
     }
+    // A slower response from the previous title must not replace the new cast.
+    return () => controller.abort();
   }, [movieId]);
 
   if (loading) {

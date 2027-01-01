@@ -24,6 +24,9 @@ export default function Footer() {
           <p className="text-zinc-500 text-xs mt-2 font-medium">
             Next-gen cinematic discovery engine.
           </p>
+          <Link href="/discover" prefetch={false} className="mt-2 text-xs text-zinc-400 hover:text-red-400 transition-colors">
+            Browse Movies &amp; TV Shows
+          </Link>
         </div>
 
         <div className="text-zinc-600 text-[11px] font-medium tracking-widest uppercase text-center md:text-right">

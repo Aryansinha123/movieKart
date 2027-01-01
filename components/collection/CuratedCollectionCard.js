@@ -5,6 +5,7 @@ import CollectionArtwork from "./CollectionArtwork";
 import Link from "next/link";
 import { Film } from "lucide-react";
 import SaveCuratedButton from "./SaveCuratedButton";
+import styles from "./CollectionCardActions.module.css";
 
 const CATEGORY_COLORS = {
   Franchise: "from-violet-600/80 to-purple-900/80",
@@ -32,13 +33,13 @@ function CoverImage({ src, alt, gradient, isLarge }) {
   );
 }
 
-export default function CuratedCollectionCard({ collection, variant = "default", showProgress = false }) {
+export default function CuratedCollectionCard({ collection, variant = "default", showProgress = false, hasRemoveAction = false }) {
   const gradient = CATEGORY_COLORS[collection.category] || "from-zinc-700/80 to-zinc-900/80";
   const isLarge = variant === "featured";
 
   return (
     <article
-      className={`group relative flex-shrink-0 overflow-hidden rounded-2xl border border-white/8 bg-zinc-900/60 backdrop-blur-sm transition-all duration-300 hover:border-white/20 hover:scale-[1.02] hover:shadow-2xl hover:shadow-purple-500/10 ${
+      className={`${styles.card} group relative flex-shrink-0 overflow-hidden rounded-2xl border border-white/8 bg-zinc-900/60 backdrop-blur-sm transition-all duration-300 hover:border-white/20 hover:scale-[1.02] hover:shadow-2xl hover:shadow-purple-500/10 ${
         isLarge ? "w-[320px] md:w-[380px]" : "w-[260px] md:w-[280px]"
       }`}
     >
@@ -58,13 +59,13 @@ export default function CuratedCollectionCard({ collection, variant = "default",
             </span>
           </div>
           {collection.featured && (
-            <div className="absolute top-3 right-3 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/90 text-black">
+            <div className={`absolute top-3 ${hasRemoveAction ? "right-16" : "right-3"} px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/90 text-black`}>
               Featured
             </div>
           )}
         </div>
 
-        <div className="p-4 pr-14">
+        <div className="p-4 pr-16">
           <h3 className={`font-bold text-white leading-tight mb-1.5 truncate ${isLarge ? "text-lg" : "text-base"}`}>
             {collection.title}
           </h3>
@@ -99,7 +100,7 @@ export default function CuratedCollectionCard({ collection, variant = "default",
         </div>
       </Link>
 
-      <div className="absolute bottom-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+      <div className={`${styles.action} absolute bottom-4 right-4 transition-opacity duration-200`}>
         <SaveCuratedButton
           slug={collection.slug}
           saved={collection.saved}

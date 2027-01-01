@@ -25,17 +25,19 @@ export function getPersonUrl(id, name) {
 export function parseMovieSlug(slug) {
   if (!slug) return { id: null, titleSlug: "" };
 
+  // Resolve bare signed IDs before the suffix pattern: -18165 is TV, not movie.
+  if (/^-?\d+$/.test(slug)) {
+    const id = Number(slug);
+    return { id: Number.isSafeInteger(id) && id !== 0 ? id : null, titleSlug: "" };
+  }
+
   // Match the ID at the end of the slug. Supports positive/negative numbers.
   const match = slug.match(/-(-?\d+)$/);
   if (match) {
-    const id = parseInt(match[1], 10);
+    const parsedId = Number(match[1]);
+    const id = Number.isSafeInteger(parsedId) && parsedId !== 0 ? parsedId : null;
     const titleSlug = slug.substring(0, match.index);
     return { id, titleSlug };
-  }
-
-  // Fallback if the slug is purely a numeric ID
-  if (/^-?\d+$/.test(slug)) {
-    return { id: parseInt(slug, 10), titleSlug: "" };
   }
 
   return { id: null, titleSlug: slug };

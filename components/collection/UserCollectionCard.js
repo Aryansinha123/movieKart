@@ -5,6 +5,7 @@ import CollectionArtwork from "./CollectionArtwork";
 import Link from "next/link";
 import { Film, User } from "lucide-react";
 import CuratedCollectionCard from "./CuratedCollectionCard";
+import styles from "./CollectionCardActions.module.css";
 
 export default function UserCollectionCard({ collection, showProgress = false, onRemove }) {
   const href = collection.href || `/collection/view/${collection._id}`;
@@ -17,7 +18,7 @@ export default function UserCollectionCard({ collection, showProgress = false, o
       : "");
 
   return (
-    <article className="group relative flex-shrink-0 w-[260px] md:w-[280px] overflow-hidden rounded-2xl border border-white/8 bg-zinc-900/60 backdrop-blur-sm transition-all duration-300 hover:border-white/20 hover:scale-[1.02] hover:shadow-2xl hover:shadow-purple-500/10">
+    <article className={`${styles.card} group relative flex-shrink-0 w-[260px] md:w-[280px] overflow-hidden rounded-2xl border border-white/8 bg-zinc-900/60 backdrop-blur-sm transition-all duration-300 hover:border-white/20 hover:scale-[1.02] hover:shadow-2xl hover:shadow-purple-500/10`}>
       <Link href={href} className="block">
         <div className="relative h-40 overflow-hidden">
           {coverSrc ? (
@@ -43,13 +44,13 @@ export default function UserCollectionCard({ collection, showProgress = false, o
             )}
           </div>
           {collection.type === "community-saved" && collection.owner?.username && (
-            <div className="absolute top-3 right-3 flex items-center gap-1 px-2 py-1 rounded-full bg-black/50 backdrop-blur-md text-[10px] text-zinc-300">
+            <div className={`absolute top-3 ${onRemove ? "right-16" : "right-3"} flex items-center gap-1 px-2 py-1 rounded-full bg-black/50 backdrop-blur-md text-[10px] text-zinc-300`}>
               <User size={10} />
               {collection.owner.username}
             </div>
           )}
           {collection.isCollaborated && collection.owner?.username && (
-            <div className="absolute top-3 right-3 flex items-center gap-1 px-2 py-1 rounded-full bg-black/50 backdrop-blur-md text-[10px] text-zinc-300">
+            <div className={`absolute top-3 ${onRemove ? "right-16" : "right-3"} flex items-center gap-1 px-2 py-1 rounded-full bg-black/50 backdrop-blur-md text-[10px] text-zinc-300`}>
               <User size={10} />
               {collection.owner.username}
             </div>
@@ -99,7 +100,7 @@ export default function UserCollectionCard({ collection, showProgress = false, o
             e.preventDefault();
             onRemove(collection);
           }}
-          className="absolute top-3 right-3 p-2 rounded-full bg-black/60 border border-white/10 text-zinc-400 hover:text-red-400 hover:border-red-500/30 opacity-0 group-hover:opacity-100 transition-all cursor-pointer z-10"
+          className={`${styles.action} absolute top-3 right-3 grid place-items-center p-2 rounded-full bg-black/60 border border-white/10 text-zinc-400 hover:text-red-400 hover:border-red-500/30 transition-all cursor-pointer z-10`}
           aria-label="Remove from library"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -140,15 +141,16 @@ export function CollectionCardRow({ title, subtitle, collections, showProgress =
 
 function CuratedCollectionCardWrapper({ collection, showProgress, onRemove }) {
   return (
-    <div className="relative group">
-      <CuratedCollectionCard collection={collection} showProgress={showProgress} />
+    <div className={`${styles.card} relative group`}>
+      <CuratedCollectionCard collection={collection} showProgress={showProgress} hasRemoveAction={Boolean(onRemove)} />
       {onRemove && (
         <button
           onClick={(e) => {
             e.preventDefault();
             onRemove(collection);
           }}
-          className="absolute top-3 right-3 p-2 rounded-full bg-black/60 border border-white/10 text-zinc-400 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all cursor-pointer z-20"
+          className={`${styles.action} absolute top-3 right-3 grid place-items-center p-2 rounded-full bg-black/60 border border-white/10 text-zinc-400 hover:text-red-400 transition-all cursor-pointer z-20`}
+          aria-label="Remove from library"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M18 6 6 18M6 6l12 12" />

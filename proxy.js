@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
+import { isPrivateSeoPath } from "@/lib/seo-privacy.mjs";
 
 export function proxy(request) {
-  return NextResponse.next();
+  const response = NextResponse.next();
+  if (isPrivateSeoPath(request.nextUrl.pathname)) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  return response;
 }
 
 export const config = {

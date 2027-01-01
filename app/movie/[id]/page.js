@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { redirect, permanentRedirect, notFound } from "next/navigation";
+import { permanentRedirect, notFound } from "next/navigation";
 import { cache } from "react";
 
 import { getImagePath } from "@/utils/imagePath";
@@ -12,14 +12,15 @@ import CollectionPicker from "@/components/collection/CollectionPicker";
 import WhereToWatch from "@/components/movie/WhereToWatch";
 import { parseWatchProviders } from "@/lib/ottProviders";
 import { Star, Check, Heart, ArrowDown } from "lucide-react";
-import { getPersonUrl, getMovieUrl, slugify, parseMovieSlug } from "@/utils/slugify";
+import { getPersonUrl, getMovieUrl, parseMovieSlug } from "@/utils/slugify";
 import Recommendations from "@/components/movie/Recommendations";
 import SeasonsList from "@/components/movie/SeasonsList";
 import ExpandableOverview from "@/components/movie/ExpandableOverview";
 import ExpandableSeriesDescription from "@/components/movie/ExpandableSeriesDescription";
-import Breadcrumbs from "@/components/movie/Breadcrumbs";
 import ScrollToCastButton from "@/components/movie/ScrollToCastButton";
-import { SITE_URL, SITE_NAME } from "@/lib/seo.config";
+import { SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE } from "@/lib/seo.config";
+import { movieSeoMetadata, movieStructuredData, resolveLegacyTitleSlug } from "@/lib/movie-seo.mjs";
+import { fetchPublicTmdb } from "@/lib/tmdb-public-cache.mjs";
 import JsonLd from "@/components/JsonLd";
 import GallerySection from "@/components/movie/GallerySection";
 import MusicSection from "@/components/movie/MusicSection";
@@ -55,61 +56,32 @@ async function fetchWithRetry(url, init, { retries = 2, timeoutMs = 8000 } = {})
 
 // Fetch raw details directly by numeric TMDB ID with React cache deduplication
 const fetchDetailsDirectly = cache(async (id) => {
-  if (!process.env.TMDB_API_KEY) return null;
-  try {
-    const numericId = parseInt(id, 10);
-    const isTv = numericId < 0;
-    const realId = isTv ? -numericId : numericId;
-    const path = isTv 
-      ? `/tv/${realId}?append_to_response=images,keywords,credits` 
-      : `/movie/${realId}?append_to_response=images,keywords,credits`;
-
-    const res = await fetchWithRetry(`https://api.themoviedb.org/3${path}`, {
-      headers: {
-        Authorization: `Bearer ${process.env.TMDB_API_KEY}`,
-        accept: "application/json",
-      },
-      next: { revalidate: 3600 },
-    });
-
-    if (!res.ok) return null;
-    const data = await res.json().catch(() => null);
-    if (!data) return null;
-    
-    return {
-      ...data,
-      id: isTv ? -realId : realId,
-      title: data.name || data.title,
-      release_date: data.first_air_date || data.release_date,
-      media_type: isTv ? "tv" : "movie",
-      runtime: isTv ? (data.episode_run_time?.[0] || 0) : data.runtime,
-      spoken_languages: data.spoken_languages,
-      adult: data.adult,
-      number_of_seasons: data.number_of_seasons,
-      number_of_episodes: data.number_of_episodes,
-      seasons: data.seasons,
-      networks: data.networks,
-      status: data.status,
-      tagline: data.tagline,
-      created_by: data.created_by,
-      images: data.images,
-    };
-  } catch (err) {
-    console.error(`Failed to fetch movie details by ID ${id}:`, err);
-    return null;
-  }
+  if (!process.env.TMDB_API_KEY) throw new Error("TMDB_API_KEY is missing");
+  const isTv = id < 0;
+  const realId = Math.abs(id);
+  const path = "/" + (isTv ? "tv" : "movie") + "/" + realId + "?append_to_response=images,keywords,credits";
+  const res = await fetchPublicTmdb(path, { retries: 2, timeoutMs: 8000 });
+  if (res.status === 404) return null;
+  // A temporary TMDB outage must not turn a real indexed page into a cached 404.
+  if (!res.ok) throw new Error("TMDB title lookup failed (" + res.status + ")");
+  const data = await res.json();
+  if (!data?.name && !data?.title) throw new Error("TMDB returned no title");
+  return {
+    ...data,
+    id,
+    title: data.name || data.title,
+    release_date: data.first_air_date || data.release_date,
+    media_type: isTv ? "tv" : "movie",
+    runtime: isTv ? (data.episode_run_time?.[0] || 0) : data.runtime,
+  };
 });
 
-
-
-// Resolve slug or numeric ID to TMDB movie/TV metadata
+// Resolve canonical URLs and unique title-only legacy sitemap URLs.
 const getMovieOrTv = cache(async (rawId) => {
   if (!rawId) return null;
   const { id } = parseMovieSlug(rawId);
-  if (id !== null) {
-    return fetchDetailsDirectly(id);
-  }
-  return null;
+  const resolvedId = id ?? await resolveLegacyTitleSlug(rawId);
+  return resolvedId !== null ? fetchDetailsDirectly(resolvedId) : null;
 });
 
 // Additional credits, videos, and watch providers fetchers
@@ -206,119 +178,19 @@ async function getWatchProviders(idStr) {
   }
 }
 
-// Generate static params to pre-render highly popular routes
-export async function generateStaticParams() {
-  if (!process.env.TMDB_API_KEY) return [];
-
-  try {
-    // Fetch popular/trending movies and popular TV series
-    const [moviesRes, tvRes] = await Promise.all([
-      fetchWithRetry(`https://api.themoviedb.org/3/trending/movie/week`, {
-        headers: { Authorization: `Bearer ${process.env.TMDB_API_KEY}`, accept: "application/json" },
-        next: { revalidate: 86400 },
-      }),
-      fetchWithRetry(`https://api.themoviedb.org/3/tv/popular`, {
-        headers: { Authorization: `Bearer ${process.env.TMDB_API_KEY}`, accept: "application/json" },
-        next: { revalidate: 86400 },
-      }),
-    ]);
-
-    const movies = moviesRes.ok ? await moviesRes.json() : { results: [] };
-    const tvShows = tvRes.ok ? await tvRes.json() : { results: [] };
-
-    const paths = [];
-
-    // Add trending movies
-    movies.results?.slice(0, 15).forEach(m => {
-      const slug = slugify(m.title);
-      if (slug) paths.push({ id: `${slug}-${m.id}` });
-    });
-
-    // Add popular TV shows
-    tvShows.results?.slice(0, 10).forEach(tv => {
-      const slug = slugify(tv.name);
-      if (slug) paths.push({ id: `${slug}-${tv.id}` });
-    });
-
-    return paths;
-  } catch (e) {
-    console.error("Failed to generate static params:", e);
-    return [];
-  }
+// Every public canonical URL is generated and cached on first request (ISR).
+// Avoid fetching dozens of title pages, soundtracks, and providers at build time.
+// This also removes the former TV pre-render bug (positive ID in movie namespace).
+export function generateStaticParams() {
+  return [];
 }
 
-// Metadata Generator
+// Unique server-rendered metadata and canonical signed-id URLs for every title.
 export async function generateMetadata({ params }) {
-  const resolvedParams = await params;
-  const rawId = resolvedParams?.id;
+  const { id: rawId } = await params;
   const movie = await getMovieOrTv(rawId);
-
-  if (!movie) {
-    return {
-      title: "Movie Not Found | MovieKart",
-      description: "Discover ratings, reviews, and trailers for thousands of movies and TV shows on MovieKart.",
-      robots: { index: false, follow: true },
-    };
-  }
-
-  const year = movie.release_date?.substring(0, 4) || "TBA";
-  const title = `${movie.title} (${year}) | MovieKart`;
-  const description = movie.overview 
-    ? `Watch trailer, ratings, cast, overview, genres, runtime and recommendations for ${movie.title} on MovieKart.`
-    : `Explore ${movie.title} (${year}) cast, reviews, trailers, and stream information on MovieKart.`;
-
-  const canonicalUrl = getMovieUrl(movie.id, movie.title);
-  const pageUrl = `${SITE_URL}${canonicalUrl}`;
-  const ogImageUrl = `${SITE_URL}/movie/${rawId}/opengraph-image`;
-
-  return {
-    title,
-    description,
-    keywords: [
-      movie.title,
-      `${movie.title} movie`,
-      `${movie.title} trailer`,
-      `${movie.title} cast`,
-      `${movie.title} review`,
-      ...(movie.genres?.map(g => g.name) || []),
-      SITE_NAME,
-    ],
-    alternates: {
-      canonical: pageUrl,
-    },
-    robots: {
-      index: true,
-      follow: true,
-    },
-    other: {
-      "theme-color": "#111827",
-    },
-    creator: "Aryan Sinha",
-    publisher: SITE_NAME,
-    authors: [{ name: "Aryan Sinha" }],
-    openGraph: {
-      type: movie.media_type === "tv" ? "video.tv_show" : "video.movie",
-      title,
-      description,
-      url: pageUrl,
-      siteName: SITE_NAME,
-      images: [
-        {
-          url: ogImageUrl,
-          width: 1200,
-          height: 630,
-          alt: `${movie.title} Poster Backdrop`,
-        },
-      ],
-      releaseDate: movie.release_date,
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-      images: [ogImageUrl],
-    },
-  };
+  if (!movie) return { title: "Title not found", robots: { index: false, follow: true } };
+  return movieSeoMetadata(movie, SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE);
 }
 
 export default async function MoviePage({ params }) {
@@ -339,9 +211,11 @@ export default async function MoviePage({ params }) {
     notFound();
   }
 
-  const credits = (await getCredits(movie.id)) ?? movie.credits;
-  const watchProvidersRes = await getWatchProviders(movie.id);
-  const videosRes = await getVideos(movie.id);
+  const [credits, watchProvidersRes, videosRes] = await Promise.all([
+    movie.credits ?? getCredits(movie.id),
+    getWatchProviders(movie.id),
+    getVideos(movie.id),
+  ]);
   const soundtrackData = await getMovieSoundtrackData({
     movieId: movie.id,
     movieTitle: movie.title,
@@ -365,65 +239,7 @@ export default async function MoviePage({ params }) {
   const cast = Array.isArray(credits?.cast) ? credits.cast : [];
 
   // ─── JSON-LD Structured Data ──────────────────────────────────
-  const mainSchema = movie.media_type === "tv" ? {
-    "@context": "https://schema.org",
-    "@type": "TVSeries",
-    "name": movie.title,
-    "description": movie.overview,
-    "datePublished": movie.release_date,
-    "genre": movie.genres?.map(g => g.name),
-    "numberOfSeasons": movie.number_of_seasons || 1,
-    "numberOfEpisodes": movie.number_of_episodes || 0,
-    ...(movie.poster_path && {
-      "image": `https://image.tmdb.org/t/p/w780${movie.poster_path}`,
-    }),
-    ...(movie.vote_average > 0 && {
-      "aggregateRating": {
-        "@type": "AggregateRating",
-        "ratingValue": movie.vote_average.toFixed(1),
-        "bestRating": 10,
-        "ratingCount": movie.vote_count || 1,
-      },
-    }),
-  } : {
-    "@context": "https://schema.org",
-    "@type": "Movie",
-    "name": movie.title,
-    "description": movie.overview,
-    "datePublished": movie.release_date,
-    "genre": movie.genres?.map((g) => g.name),
-    ...(movie.poster_path && {
-      "image": `https://image.tmdb.org/t/p/w780${movie.poster_path}`,
-    }),
-    ...(director && {
-      "director": {
-        "@type": "Person",
-        "name": director.name,
-        "url": `${SITE_URL}${getPersonUrl(director.id, director.name)}`,
-      },
-    }),
-    ...(cast.length > 0 && {
-      "actor": cast.slice(0, 5).map((a) => ({
-        "@type": "Person",
-        "name": a.name,
-        "url": `${SITE_URL}${getPersonUrl(a.id, a.name)}`,
-      })),
-    }),
-    ...(movie.vote_average > 0 && {
-      "aggregateRating": {
-        "@type": "AggregateRating",
-        "ratingValue": movie.vote_average.toFixed(1),
-        "bestRating": 10,
-        "ratingCount": movie.vote_count || 1,
-      },
-    }),
-    "url": `${SITE_URL}${getMovieUrl(movie.id, movie.title)}`,
-  };
-
-  const breadcrumbsList = [
-    { label: movie.media_type === "tv" ? "TV Shows" : "Movies", href: "/" },
-    { label: movie.title, href: getMovieUrl(movie.id, movie.title) }
-  ];
+  const mainSchema = movieStructuredData(movie, credits, SITE_URL);
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
@@ -439,7 +255,7 @@ export default async function MoviePage({ params }) {
         "@type": "ListItem",
         "position": 2,
         "name": movie.media_type === "tv" ? "TV Shows" : "Movies",
-        "item": SITE_URL,
+        "item": SITE_URL + "/discover",
       },
       {
         "@type": "ListItem",
@@ -479,7 +295,6 @@ export default async function MoviePage({ params }) {
         />
       )}
 
-      {/* <Breadcrumbs items={breadcrumbsList} /> */}
 
       {/* Backdrop Banner */}
       <div className="relative h-[35vh] sm:h-[50vh] md:h-[60vh] lg:h-[65vh] w-full overflow-hidden">
@@ -755,11 +570,11 @@ export default async function MoviePage({ params }) {
       <section className="max-w-6xl mx-auto px-6 md:px-10 pt-10 mt-10 border-t border-zinc-900">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500 mb-4">Discover More</h2>
         <div className="flex flex-wrap gap-4 text-xs font-semibold text-zinc-400">
-          <Link href="/" className="hover:text-red-500 transition-colors">Trending Movies</Link>
+          <Link href="/discover#movies" className="hover:text-red-500 transition-colors">Trending Movies</Link>
           <span>•</span>
-          <Link href="/" className="hover:text-red-500 transition-colors">Popular TV Shows</Link>
+          <Link href="/discover#tv" className="hover:text-red-500 transition-colors">Popular TV Shows</Link>
           <span>•</span>
-          <Link href="/" className="hover:text-red-500 transition-colors">Latest Releases</Link>
+          <Link href="/discover" className="hover:text-red-500 transition-colors">Discover More Titles</Link>
         </div>
       </section>
     </main>

@@ -10,6 +10,7 @@ import {
 import { mapTmdbResult, fetchPersonCredits } from "@/lib/tmdb";
 import { MOODS } from "@/lib/mood";
 import { fetchPublicTmdb } from "@/lib/tmdb-public-cache.mjs";
+import { selectTopActors, buildSameCastGroups } from "@/lib/same-cast.mjs";
 
 // In-memory cache for recommendation results
 const cache = new Map();
@@ -90,7 +91,7 @@ export async function GET(req, context) {
 
     const collectionId = currentMovie.belongs_to_collection?.id;
     const director = currentMovie.credits?.crew?.find(c => c.job === "Director") || currentMovie.created_by?.[0];
-    const topActors = currentMovie.credits?.cast?.slice(0, 3) || [];
+    const topActors = selectTopActors(currentMovie.credits?.cast);
 
     // Parallel fetching of all related candidate groups
     const promises = [
@@ -315,24 +316,8 @@ export async function GET(req, context) {
       });
     }
 
-    // 5. Same Cast (Grouped by actor)
-    const sameCast = topActors.slice(0, 2).map((actor, idx) => {
-      const actorMovieIds = new Set(
-        actorsResList[idx]?.cast?.map(m => Number(m.id)) || []
-      );
-      const movies = candidateList
-        .filter(c => actorMovieIds.has(Number(c.id)))
-        .sort((a, b) => b.recommendationScore - a.recommendationScore)
-        .slice(0, 10);
-      return {
-        actor: {
-          id: actor.id,
-          name: actor.name,
-          profile_path: actor.profile_path
-        },
-        movies
-      };
-    }).filter(group => group.movies.length >= 2);
+    // 5. Same Cast (one carousel per available top-three actor)
+    const sameCast = buildSameCastGroups(topActors, actorsResList, candidateList, mapTmdbResult, numericId);
 
     // 6. Same Director
     const rawSameDirector = candidateList

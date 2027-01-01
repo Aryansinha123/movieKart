@@ -80,12 +80,10 @@ export const metadata = {
     description: SITE_DESCRIPTION,
     images: [DEFAULT_OG_IMAGE],
   },
-  alternates: {
-    canonical: SITE_URL,
-  },
-  other: {
-    "google-site-verification": "", // Add your Search Console verification code here
-  },
+  // Set GOOGLE_SITE_VERIFICATION only to the actual token supplied by Search Console.
+  ...(process.env.GOOGLE_SITE_VERIFICATION ? {
+    verification: { google: process.env.GOOGLE_SITE_VERIFICATION },
+  } : {}),
 };
 
 import { UserProvider } from "@/components/providers/UserProvider";
@@ -98,17 +96,11 @@ import PushNotificationRegister from "@/components/notifications/PushNotificatio
 const websiteJsonLd = {
   "@context": "https://schema.org",
   "@type": "WebSite",
+  "@id": `${SITE_URL}/#website`,
   name: SITE_NAME,
+  alternateName: "Movie Kart",
   url: SITE_URL,
   description: SITE_DESCRIPTION,
-  potentialAction: {
-    "@type": "SearchAction",
-    target: {
-      "@type": "EntryPoint",
-      urlTemplate: `${SITE_URL}/?q={search_term_string}`,
-    },
-    "query-input": "required name=search_term_string",
-  },
 };
 
 const organizationJsonLd = {
