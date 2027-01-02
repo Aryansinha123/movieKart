@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useRef } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
@@ -31,6 +31,7 @@ import MoodDiscoverySection from "@/components/home/MoodDiscoverySection";
 import { toast } from "react-hot-toast";
 import { resumeEpisodeHash } from "@/lib/continue-watching.mjs";
 import { carouselScrollTarget } from "@/lib/carousel-scroll.mjs";
+import { homeResponseCache } from "@/lib/home-response-cache.mjs";
 import { getMovieUrl } from "@/utils/slugify";
 import { useUserMovies } from "@/components/providers/UserProvider";
 import { fetchMovieBatchMap, missingActivityMovieIds } from "@/lib/movie-batch.mjs";
@@ -784,66 +785,79 @@ export default function HomeClient() {
   const [tasteLoading, setTasteLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
-  const fetchRecommendations = useCallback(async () => {
-    const token = getToken();
-    if (!token || token === "null" || token === "undefined") {
-      setLoading(false);
-      return;
-    }
-    try {
-      setLoading(true);
-      const res = await fetch("/api/recommendations?section=all", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const json = await res.json();
-      if (json.success) {
-        setData(json);
-      }
-    } catch (e) {
-      console.error("Failed to fetch recommendations", e);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const fetchTasteProfile = useCallback(async () => {
-    const token = getToken();
-    if (!token || token === "null" || token === "undefined") {
-      setTasteLoading(false);
-      return;
-    }
-    try {
-      setTasteLoading(true);
-      const res = await fetch("/api/taste-profile", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const json = await res.json();
-      if (json.success) {
-        setDetailedTaste(json.tasteProfile);
-      }
-    } catch (e) {
-      console.error("Failed to fetch taste profile", e);
-    } finally {
-      setTasteLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    setMounted(true);
-    const hasToken = !!getToken();
-    setIsAuthenticated(hasToken);
+    let active = true;
+    let requestVersion = 0;
+    const validToken = () => {
+      const token = getToken();
+      return token && token !== "null" && token !== "undefined" ? token : null;
+    };
 
-    if (hasToken) {
-      fetchRecommendations();
-      fetchTasteProfile();
-      (async () => {
+    async function refresh() {
+      const token = validToken();
+      const version = ++requestVersion;
+      setIsAuthenticated(!!token);
+      if (!token) {
+        homeResponseCache.clear();
+        setData(null);
+        setDetailedTaste(null);
+        setLoading(false);
+        setTasteLoading(false);
+        return;
+      }
+      const isCurrent = () => active && validToken() === token && requestVersion === version;
+      async function loadResource(resource, endpoint, setValue, setBusy, transform) {
+        const cached = homeResponseCache.read(token, resource);
+        // Render cached data immediately, including while revalidating stale data.
+        setValue(cached ? cached.value : null);
+        setBusy(!cached);
+        if (cached?.fresh) return;
         try {
-          const token = getToken();
+          const result = await homeResponseCache.load(token, resource, async () => {
+            const res = await fetch(endpoint, {
+              cache: "no-store",
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            const json = await res.json();
+            if (!res.ok || !json.success) throw new Error("Home resource unavailable");
+            const value = transform(json);
+            if (value === undefined) throw new Error("Home resource missing");
+            return value;
+          });
+          if (isCurrent() && result !== undefined) setValue(result);
+        } catch (error) {
+          if (isCurrent()) console.error("Failed to load home resource", resource, error);
+        } finally {
+          if (isCurrent()) setBusy(false);
+        }
+      }
+      await Promise.all([
+        loadResource("recommendations", "/api/recommendations?section=all", setData, setLoading, json => json),
+        loadResource("taste", "/api/taste-profile", setDetailedTaste, setTasteLoading, json => json.tasteProfile),
+      ]);
+    }
+
+    const initialToken = validToken();
+    setMounted(true);
+    refresh();
+    // The root UserProvider invalidates personalized caches on mutation, even
+    // when HomeClient is unmounted. Wait until that event has finished.
+    const handleUpdate = () => queueMicrotask(() => { if (active) refresh(); });
+    const handleStorage = (event) => {
+      if (event.key === "token" || event.key === null) refresh();
+    };
+    window.addEventListener("user-stats-update", handleUpdate);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener("home-auth-change", refresh);
+    if (initialToken) {      (async () => {
+        try {
+          const token = initialToken;
           const res = await fetch("/api/achievements", {
             headers: { Authorization: `Bearer ${token}` },
           });
           const data = await res.json().catch(() => null);
-          if (res.ok && data?.success && Array.isArray(data.notifications) && data.notifications.length > 0) {
+          if (active && getToken() === token && res.ok && data?.success && Array.isArray(data.notifications) && data.notifications.length > 0) {
             for (const key of data.notifications.slice(0, 3)) {
               const badge = (data.badges || []).find((b) => b.key === key);
               if (badge) {
@@ -864,8 +878,15 @@ export default function HomeClient() {
         }
       })();
     }
-  }, [fetchRecommendations, fetchTasteProfile]);
-
+    return () => {
+      active = false;
+      requestVersion++;
+      window.removeEventListener("user-stats-update", handleUpdate);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("home-auth-change", refresh);
+    };
+  }, []);
   const tabs = [
     { id: "recommendations", label: "For You", icon: Sparkles },
     { id: "moods", label: "Mood Discovery", icon: Wand2 },

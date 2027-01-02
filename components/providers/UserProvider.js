@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { homeResponseCache } from "@/lib/home-response-cache.mjs";
 
 const UserContext = createContext();
 
@@ -171,7 +172,10 @@ export function UserProvider({ children }) {
     refreshStats();
     
     // Listen for changes (e.g. from buttons)
-    const handleUpdate = () => refreshStats();
+    const handleUpdate = () => {
+      homeResponseCache.invalidate(localStorage.getItem("token"));
+      refreshStats();
+    };
     window.addEventListener("user-stats-update", handleUpdate);
     return () => window.removeEventListener("user-stats-update", handleUpdate);
   }, []);

@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
+import { homeResponseCache } from "@/lib/home-response-cache.mjs";
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
@@ -70,6 +71,8 @@ export default function Navbar() {
     const parsed = getUserFromToken(token);
     if (!parsed && token) {
       localStorage.removeItem("token");
+      homeResponseCache.clear();
+      window.dispatchEvent(new Event("home-auth-change"));
       setUser(null);
       return;
     }
@@ -86,6 +89,8 @@ export default function Navbar() {
 
         if (res.status === 431) {
           localStorage.removeItem("token");
+      homeResponseCache.clear();
+      window.dispatchEvent(new Event("home-auth-change"));
           if (!cancelled) setUser(null);
           return;
         }
@@ -153,6 +158,8 @@ export default function Navbar() {
 
   function handleLogout() {
     localStorage.removeItem("token");
+      homeResponseCache.clear();
+      window.dispatchEvent(new Event("home-auth-change"));
     setUser(null);
     setDropdownOpen(false);
     router.push("/");
