@@ -30,6 +30,7 @@ import UpcomingMovies from "@/components/movie/UpcomingMovies";
 import MoodDiscoverySection from "@/components/home/MoodDiscoverySection";
 import { toast } from "react-hot-toast";
 import { resumeEpisodeHash } from "@/lib/continue-watching.mjs";
+import { carouselScrollTarget } from "@/lib/carousel-scroll.mjs";
 import { getMovieUrl } from "@/utils/slugify";
 import { useUserMovies } from "@/components/providers/UserProvider";
 import { fetchMovieBatchMap, missingActivityMovieIds } from "@/lib/movie-batch.mjs";
@@ -59,10 +60,47 @@ function SectionHeader({ icon: Icon, title, subtitle, gradient }) {
 }
 
 // ─── Carousel Row ──────────────────────────
-function MovieRow({ movies }) {
+function HorizontalCarousel({ children, label, compact = false }) {
   const scrollRef = useRef(null);
-  const { notInterestedIds } = useUserMovies() || { notInterestedIds: new Set() };
 
+  const scroll = (direction) => {
+    const row = scrollRef.current;
+    if (!row) return;
+    const target = carouselScrollTarget(row, direction);
+    if (target !== null) row.scrollTo({ left: target, behavior: "smooth" });
+  };
+
+  return (
+    <div className="group/row relative -mx-6 px-6 sm:mx-0 sm:px-0 min-w-0">
+      <button
+        type="button"
+        aria-label={`Scroll ${label} left`}
+        onClick={() => scroll("left")}
+        className="absolute left-0 top-1/2 -translate-y-1/2 z-10 p-2 bg-black/60 hover:bg-black/90 text-white rounded-r-xl border border-zinc-700/50 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 transition-opacity hidden sm:block"
+      >
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <div
+        ref={scrollRef}
+        className={`flex min-w-0 overflow-x-auto snap-x snap-mandatory ${compact ? "gap-4 pb-4" : "gap-6 pb-6 pt-2"}`}
+        style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+      >
+        {children}
+      </div>
+      <button
+        type="button"
+        aria-label={`Scroll ${label} right`}
+        onClick={() => scroll("right")}
+        className="absolute right-0 top-1/2 -translate-y-1/2 z-10 p-2 bg-black/60 hover:bg-black/90 text-white rounded-l-xl border border-zinc-700/50 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 transition-opacity hidden sm:block"
+      >
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+    </div>
+  );
+}
+
+function MovieRow({ movies }) {
+  const { notInterestedIds } = useUserMovies() || { notInterestedIds: new Set() };
   const seenIds = new Set();
   const visibleMovies = (movies || []).filter((m) => {
     const id = Number(m.id);
@@ -71,68 +109,23 @@ function MovieRow({ movies }) {
     return !notInterestedIds.has(id);
   });
 
-  if (!visibleMovies || visibleMovies.length === 0) {
+  if (!visibleMovies.length) {
     return (
       <div className="bg-zinc-900/30 rounded-xl p-6 border border-zinc-800/50 text-zinc-500 text-sm text-center">
         No recommendations yet. Watch more movies to unlock!
       </div>
     );
   }
-
-  const scroll = (direction) => {
-    if (scrollRef.current) {
-      const { scrollLeft, clientWidth, scrollWidth } = scrollRef.current;
-      
-      let scrollTo;
-      if (direction === "left") {
-        if (scrollLeft <= 10) {
-          scrollTo = scrollWidth;
-        } else {
-          scrollTo = scrollLeft - clientWidth;
-        }
-      } else {
-        if (scrollLeft + clientWidth >= scrollWidth - 10) {
-          scrollTo = 0;
-        } else {
-          scrollTo = scrollLeft + clientWidth;
-        }
-      }
-      
-      scrollRef.current.scrollTo({ left: scrollTo, behavior: "smooth" });
-    }
-  };
-
   return (
-    <div className="group/row relative -mx-6 px-6 sm:mx-0 sm:px-0">
-      <button
-        onClick={() => scroll("left")}
-        className="absolute left-0 top-1/2 -translate-y-1/2 z-10 p-2 bg-black/60 hover:bg-black/90 text-white rounded-r-xl border border-zinc-700/50 opacity-0 group-hover/row:opacity-100 transition-opacity hidden sm:block"
-      >
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-      </button>
-
-      <div
-        ref={scrollRef}
-        className="flex overflow-x-auto gap-6 pb-6 pt-2 snap-x snap-mandatory"
-        style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
-      >
-        {visibleMovies.map((movie) => (
-          <div key={movie.id} className="w-[45vw] sm:w-[240px] md:w-[260px] flex-shrink-0 snap-start">
-            <MovieCard movie={movie} />
-          </div>
-        ))}
-      </div>
-
-      <button
-        onClick={() => scroll("right")}
-        className="absolute right-0 top-1/2 -translate-y-1/2 z-10 p-2 bg-black/60 hover:bg-black/90 text-white rounded-l-xl border border-zinc-700/50 opacity-0 group-hover/row:opacity-100 transition-opacity hidden sm:block"
-      >
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-      </button>
-    </div>
+    <HorizontalCarousel label="movie recommendations">
+      {visibleMovies.map((movie) => (
+        <div key={movie.id} className="w-[45vw] sm:w-[240px] md:w-[260px] flex-shrink-0 snap-start">
+          <MovieCard movie={movie} />
+        </div>
+      ))}
+    </HorizontalCarousel>
   );
 }
-
 // ─── Taste Profile Visualization ─────────────────────
 function TasteProfileCard({ tasteProfile }) {
   if (!tasteProfile) return null;
@@ -724,7 +717,7 @@ function ContinueWatching() {
         subtitle="Pick up where you left off"
         gradient="bg-gradient-to-br from-indigo-500 to-purple-500"
       />
-      <div className="flex overflow-x-auto gap-4 pb-4 snap-x snap-mandatory">
+      <HorizontalCarousel label="Continue Watching" compact>
         {items.map((item) => {
           const artwork = item.backdrop_path || item.poster_path;
           const percent = item.legacy ? null : Math.round((item.watchedEpisodes / item.totalEpisodes) * 100);
@@ -778,7 +771,7 @@ function ContinueWatching() {
             </Link>
           );
         })}
-      </div>
+      </HorizontalCarousel>
     </section>
   );
 }
